@@ -15,6 +15,30 @@ export function getRazorpayKeyId() {
   return process.env.RAZORPAY_KEY_ID?.trim() || "";
 }
 
+export function getRazorpayKeySecret() {
+  const secret = process.env.RAZORPAY_KEY_SECRET?.trim();
+  if (!secret) {
+    throw new HttpError(
+      500,
+      "RAZORPAY_NOT_CONFIGURED",
+      "Razorpay key secret is not configured"
+    );
+  }
+  return secret;
+}
+
+export function getRazorpayWebhookSecret() {
+  const secret = process.env.RAZORPAY_WEBHOOK_SECRET?.trim();
+  if (!secret) {
+    throw new HttpError(
+      500,
+      "RAZORPAY_WEBHOOK_NOT_CONFIGURED",
+      "Razorpay webhook secret is not configured"
+    );
+  }
+  return secret;
+}
+
 export function getRazorpayClient() {
   if (testClientOverride) {
     return testClientOverride;
@@ -49,6 +73,14 @@ export async function createRazorpayOrder({ amount, receipt, notes = {} }) {
     amount,
     currency: "INR",
     receipt,
+    notes,
+  });
+}
+
+export async function createRazorpayRefund({ paymentId, amount, notes = {} }) {
+  const client = getRazorpayClient();
+  return client.payments.refund(paymentId, {
+    amount,
     notes,
   });
 }

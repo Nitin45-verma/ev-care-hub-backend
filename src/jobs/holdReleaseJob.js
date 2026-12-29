@@ -20,6 +20,7 @@ export async function releaseExpiredHolds({ now = new Date() } = {}) {
         $set: {
           orderStatus: "CANCELLED",
           "payment.status": "FAILED",
+          holdReleasePending: true,
         },
       },
       { returnDocument: "after" }
@@ -29,27 +30,34 @@ export async function releaseExpiredHolds({ now = new Date() } = {}) {
       break;
     }
 
-    for (const item of expiredOrder.items) {
-      await Part.findOneAndUpdate(
-        { _id: item.partId, reservedQty: { $gte: item.qty } },
-        { $inc: { reservedQty: -item.qty } }
-      );
-    }
-
-    if (expiredOrder.appointmentId) {
-      const cancelledAppt = await Appointment.findOneAndUpdate(
-        {
-          _id: expiredOrder.appointmentId,
-          linkedOrderId: expiredOrder._id,
-          status: "PENDING",
-        },
-        { $set: { status: "CANCELLED" } },
-        { returnDocument: "after" }
-      );
-
-      if (cancelledAppt) {
-        await releaseSlot(cancelledAppt.date, cancelledAppt.timeSlot);
+    try {
+      for (const item of expiredOrder.items) {
+        await Part.findOneAndUpdate(
+          { _id: item.partId, reservedQty: { $gte: item.qty } },
+          { $inc: { reservedQty: -item.qty } }
+        );
       }
+
+      if (expiredOrder.appointmentId) {
+        const cancelledAppt = await Appointment.findOneAndUpdate(
+          {
+            _id: expiredOrder.appointmentId,
+            linkedOrderId: expiredOrder._id,
+            status: "PENDING",
+          },
+          { $set: { status: "CANCELLED" } },
+          { returnDocument: "after" }
+        );
+
+        if (cancelledAppt) {
+          await releaseSlot(cancelledAppt.date, cancelledAppt.timeSlot);
+        }
+      }
+    } finally {
+      await Order.updateOne(
+        { _id: expiredOrder._id },
+        { $set: { holdReleasePending: false } }
+      );
     }
 
     releasedCount += 1;

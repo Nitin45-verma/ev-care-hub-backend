@@ -11,6 +11,7 @@ import { createAuthRouter } from "./routes/auth.routes.js";
 import healthRoutes from "./routes/health.routes.js";
 import orderRoutes from "./routes/order.routes.js";
 import partRoutes from "./routes/part.routes.js";
+import paymentRoutes from "./routes/payment.routes.js";
 import slotRoutes from "./routes/slot.routes.js";
 import webhookRoutes from "./routes/webhook.routes.js";
 
@@ -51,6 +52,7 @@ export function createApp({ authRateLimitOptions } = {}) {
   app.use("/api/slots", slotRoutes);
   app.use("/api/appointments", appointmentRoutes);
   app.use("/api/orders", orderRoutes);
+  app.use("/api/payments", paymentRoutes);
   app.use("/api/admin", adminRoutes);
 
   app.use(notFound);

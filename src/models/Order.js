@@ -85,6 +85,16 @@ const paymentSchema = new Schema(
       required: true,
       default: "CREATED",
     },
+    refundId: { type: String, trim: true, maxlength: 64, default: undefined },
+    refundStatus: {
+      type: String,
+      enum: ["NONE", "PENDING", "PROCESSED", "FAILED"],
+      default: "NONE",
+    },
+    refundReason: { type: String, trim: true, maxlength: 240, default: undefined },
+    failureReason: { type: String, trim: true, maxlength: 240, default: undefined },
+    paidAt: { type: Date, default: null },
+    refundedAt: { type: Date, default: null },
   },
   { _id: false }
 );
@@ -127,6 +137,7 @@ const orderSchema = new Schema(
     shippingAddress: { type: shippingAddressSchema, default: undefined },
     appointmentId: { type: Schema.Types.ObjectId, ref: "Appointment", default: null },
     holdExpiresAt: { type: Date, default: null },
+    holdReleasePending: { type: Boolean, required: true, default: false },
     payment: { type: paymentSchema, required: true, default: () => ({}) },
     orderStatus: {
       type: String,

@@ -64,10 +64,13 @@ export function isSlotInPast(date, timeSlot, now = new Date()) {
   return startMinutes <= kolkata.minutes;
 }
 
-export async function getSlotSettings() {
-  const settings = await SiteSettings.findOne({ key: SETTINGS_KEY })
-    .select("operatingHours slotCapacity")
-    .lean();
+export async function getSlotSettings({ session } = {}) {
+  const query = SiteSettings.findOne({ key: SETTINGS_KEY })
+    .select("operatingHours slotCapacity");
+  if (session) {
+    query.session(session);
+  }
+  const settings = await query.lean();
 
   return {
     operatingHours: settings?.operatingHours ?? DEFAULT_OPERATING_HOURS,
@@ -120,8 +123,8 @@ export async function getSlotsForDate(date, { now = new Date() } = {}) {
  * Uses a single conditional update on SlotBooking, retrying once without upsert
  * if concurrent first-time upserts hit the unique index.
  */
-export async function reserveSlot(date, timeSlot, { now = new Date() } = {}) {
-  const { operatingHours, slotCapacity } = await getSlotSettings();
+export async function reserveSlot(date, timeSlot, { now = new Date(), session } = {}) {
+  const { operatingHours, slotCapacity } = await getSlotSettings({ session });
 
   if (!isSlotWithinOperatingHours(timeSlot, operatingHours)) {
     throw new HttpError(
@@ -144,9 +147,10 @@ export async function reserveSlot(date, timeSlot, { now = new Date() } = {}) {
       upsert: true,
       returnDocument: "after",
       runValidators: true,
+      ...(session ? { session } : {}),
     });
   } catch (error) {
-    if (error?.code === 11000) {
+    if (error?.code === 11000 && !session) {
       booking = await SlotBooking.findOneAndUpdate(filter, update, {
         returnDocument: "after",
       });
