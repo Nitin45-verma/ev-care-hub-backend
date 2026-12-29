@@ -6,9 +6,11 @@ import morgan from "morgan";
 import { env } from "./config/env.js";
 import { errorHandler, notFound } from "./middlewares/errorHandler.js";
 import adminRoutes from "./routes/admin.routes.js";
+import appointmentRoutes from "./routes/appointment.routes.js";
 import { createAuthRouter } from "./routes/auth.routes.js";
 import healthRoutes from "./routes/health.routes.js";
 import partRoutes from "./routes/part.routes.js";
+import slotRoutes from "./routes/slot.routes.js";
 import webhookRoutes from "./routes/webhook.routes.js";
 
 export function createApp({ authRateLimitOptions } = {}) {
@@ -45,6 +47,8 @@ export function createApp({ authRateLimitOptions } = {}) {
   app.use("/api", healthRoutes);
   app.use("/api/auth", createAuthRouter({ rateLimitOptions: authRateLimitOptions }));
   app.use("/api/parts", partRoutes);
+  app.use("/api/slots", slotRoutes);
+  app.use("/api/appointments", appointmentRoutes);
   app.use("/api/admin", adminRoutes);
 
   app.use(notFound);
