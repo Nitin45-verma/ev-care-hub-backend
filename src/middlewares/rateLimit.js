@@ -1,0 +1,25 @@
+import { rateLimit } from "express-rate-limit";
+import { sendError } from "../utils/apiResponse.js";
+
+/**
+ * Creates a rate-limiting middleware for authentication endpoints.
+ */
+export function createAuthRateLimiter({
+  windowMs = 15 * 60 * 1000,
+  limit = 30,
+} = {}) {
+  return rateLimit({
+    windowMs,
+    limit,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    handler(_req, res) {
+      sendError(
+        res,
+        429,
+        "RATE_LIMITED",
+        "Too many requests, please try again later"
+      );
+    },
+  });
+}

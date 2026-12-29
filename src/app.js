@@ -5,10 +5,12 @@ import helmet from "helmet";
 import morgan from "morgan";
 import { env } from "./config/env.js";
 import { errorHandler, notFound } from "./middlewares/errorHandler.js";
+import adminRoutes from "./routes/admin.routes.js";
+import { createAuthRouter } from "./routes/auth.routes.js";
 import healthRoutes from "./routes/health.routes.js";
 import webhookRoutes from "./routes/webhook.routes.js";
 
-export function createApp() {
+export function createApp({ authRateLimitOptions } = {}) {
   const app = express();
 
   app.disable("x-powered-by");
@@ -40,6 +42,8 @@ export function createApp() {
   app.use(express.urlencoded({ extended: false }));
 
   app.use("/api", healthRoutes);
+  app.use("/api/auth", createAuthRouter({ rateLimitOptions: authRateLimitOptions }));
+  app.use("/api/admin", adminRoutes);
 
   app.use(notFound);
   app.use(errorHandler);

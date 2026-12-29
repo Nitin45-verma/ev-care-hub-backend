@@ -13,7 +13,14 @@ dotenv.config({
   quiet: true,
 });
 
-const REQUIRED_KEYS = ["NODE_ENV", "PORT", "CLIENT_URL", "MONGODB_URI"];
+const REQUIRED_KEYS = [
+  "NODE_ENV",
+  "PORT",
+  "CLIENT_URL",
+  "MONGODB_URI",
+  "JWT_ACCESS_SECRET",
+  "JWT_REFRESH_SECRET",
+];
 
 const missing = REQUIRED_KEYS.filter((key) => {
   const value = process.env[key];
@@ -40,6 +47,12 @@ const envSchema = z.object({
     .url({ error: "CLIENT_URL must be a valid URL" })
     .transform((value) => value.replace(/\/$/, "")),
   MONGODB_URI: z.string().min(1, "MONGODB_URI is required"),
+  JWT_ACCESS_SECRET: z
+    .string()
+    .min(16, "JWT_ACCESS_SECRET must be at least 16 characters"),
+  JWT_REFRESH_SECRET: z
+    .string()
+    .min(16, "JWT_REFRESH_SECRET must be at least 16 characters"),
 });
 
 const parsed = envSchema.safeParse({
@@ -47,6 +60,8 @@ const parsed = envSchema.safeParse({
   PORT: process.env.PORT.trim(),
   CLIENT_URL: process.env.CLIENT_URL.trim(),
   MONGODB_URI: process.env.MONGODB_URI.trim(),
+  JWT_ACCESS_SECRET: process.env.JWT_ACCESS_SECRET.trim(),
+  JWT_REFRESH_SECRET: process.env.JWT_REFRESH_SECRET.trim(),
 });
 
 if (!parsed.success) {
