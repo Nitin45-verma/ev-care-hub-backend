@@ -445,9 +445,10 @@ async function handleRefundEvent(refundEntity, { succeeded }) {
     throw new HttpError(400, "CURRENCY_MISMATCH", "Refund currency mismatch");
   }
 
+  const expectedAmount = order.payment.refundAmount ?? order.grandTotal;
   if (
     typeof refundEntity.amount === "number" &&
-    refundEntity.amount !== order.grandTotal
+    refundEntity.amount !== expectedAmount
   ) {
     throw new HttpError(400, "AMOUNT_MISMATCH", "Refund amount mismatch");
   }

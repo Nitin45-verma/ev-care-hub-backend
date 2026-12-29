@@ -141,21 +141,42 @@ export async function reserveSlot(date, timeSlot, { now = new Date(), session } 
   const filter = { date, timeSlot, bookedCount: { $lt: slotCapacity } };
   const update = { $inc: { bookedCount: 1 } };
 
-  let booking = null;
-  try {
-    booking = await SlotBooking.findOneAndUpdate(filter, update, {
-      upsert: true,
-      returnDocument: "after",
-      runValidators: true,
-      ...(session ? { session } : {}),
-    });
-  } catch (error) {
-    if (error?.code === 11000 && !session) {
+  // Try updating an existing slot document first so a full slot never triggers
+  // an E11000 upsert error inside a MongoDB transaction.
+  let booking = await SlotBooking.findOneAndUpdate(filter, update, {
+    returnDocument: "after",
+    ...(session ? { session } : {}),
+  });
+
+  if (!booking) {
+    const existingSlot = await SlotBooking.findOne({ date, timeSlot })
+      .select("_id")
+      .session(session || null)
+      .lean();
+
+    if (existingSlot) {
+      throw new HttpError(
+        409,
+        "SLOT_FULL",
+        "Selected time slot has reached maximum capacity"
+      );
+    }
+
+    try {
       booking = await SlotBooking.findOneAndUpdate(filter, update, {
+        upsert: true,
         returnDocument: "after",
+        runValidators: true,
+        ...(session ? { session } : {}),
       });
-    } else {
-      throw error;
+    } catch (error) {
+      if (error?.code === 11000 && !session) {
+        booking = await SlotBooking.findOneAndUpdate(filter, update, {
+          returnDocument: "after",
+        });
+      } else {
+        throw error;
+      }
     }
   }
 
@@ -173,10 +194,10 @@ export async function reserveSlot(date, timeSlot, { now = new Date(), session } 
 /**
  * Atomically releases one unit of capacity for (date, timeSlot).
  */
-export async function releaseSlot(date, timeSlot) {
+export async function releaseSlot(date, timeSlot, { session } = {}) {
   return SlotBooking.findOneAndUpdate(
     { date, timeSlot, bookedCount: { $gt: 0 } },
     { $inc: { bookedCount: -1 } },
-    { returnDocument: "after" }
+    { returnDocument: "after", ...(session ? { session } : {}) }
   );
 }

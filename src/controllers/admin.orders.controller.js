@@ -1,0 +1,242 @@
+import mongoose from "mongoose";
+import { createRazorpayRefund } from "../config/razorpay.js";
+import { HttpError } from "../middlewares/errorHandler.js";
+import { Order } from "../models/Order.js";
+import { sendSuccess } from "../utils/apiResponse.js";
+import { asyncHandler } from "../utils/asyncHandler.js";
+
+const ALLOWED_ORDER_TRANSITIONS = Object.freeze({
+  PAYMENT_PENDING: [],
+  CONFIRMED: ["PROCESSING", "READY", "COMPLETED", "CANCELLED"],
+  PROCESSING: ["READY", "COMPLETED", "CANCELLED"],
+  READY: ["COMPLETED", "CANCELLED"],
+  COMPLETED: [],
+  CANCELLED: [],
+  REFUNDED: [],
+});
+
+function formatOrder(doc) {
+  const plain = typeof doc?.toObject === "function" ? doc.toObject() : { ...doc };
+  return {
+    ...plain,
+    id: plain._id ? plain._id.toString() : plain.id,
+  };
+}
+
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export const listAdminOrders = asyncHandler(async (req, res) => {
+  const {
+    orderStatus,
+    paymentStatus,
+    fulfillmentType,
+    deliveryMethod,
+    orderType,
+    search,
+    page,
+    limit,
+  } = req.validated.query;
+
+  const filter = {};
+  if (orderStatus) filter.orderStatus = orderStatus;
+  if (paymentStatus) filter["payment.status"] = paymentStatus;
+  if (fulfillmentType) filter["items.fulfillmentType"] = fulfillmentType;
+  if (deliveryMethod) filter.deliveryMethod = deliveryMethod;
+  if (orderType) filter.orderType = orderType;
+
+  if (search) {
+    const regex = new RegExp(escapeRegex(search), "i");
+    filter.$or = [
+      { orderNumber: regex },
+      { "payment.razorpayOrderId": regex },
+      { "payment.razorpayPaymentId": regex },
+    ];
+  }
+
+  const skip = (page - 1) * limit;
+
+  const [items, total] = await Promise.all([
+    Order.find(filter)
+      .populate("userId", "name email phone")
+      .populate("appointmentId", "date timeSlot status bayNumber")
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    Order.countDocuments(filter),
+  ]);
+
+  sendSuccess(res, {
+    items: items.map(formatOrder),
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    },
+  });
+});
+
+export const updateAdminOrderStatus = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  if (!mongoose.isValidObjectId(id)) {
+    throw new HttpError(400, "INVALID_ID", "Invalid order id");
+  }
+
+  const { orderStatus } = req.body;
+  const order = await Order.findById(id);
+  if (!order) {
+    throw new HttpError(404, "ORDER_NOT_FOUND", "Order not found");
+  }
+
+  if (order.orderStatus !== orderStatus) {
+    const allowed = ALLOWED_ORDER_TRANSITIONS[order.orderStatus] ?? [];
+    if (!allowed.includes(orderStatus)) {
+      throw new HttpError(
+        409,
+        "INVALID_STATUS_TRANSITION",
+        `Cannot transition order from ${order.orderStatus} to ${orderStatus}`
+      );
+    }
+
+    order.orderStatus = orderStatus;
+    await order.save();
+  }
+
+  const populated = await Order.findById(order._id)
+    .populate("userId", "name email phone")
+    .populate("appointmentId", "date timeSlot status bayNumber")
+    .lean();
+
+  sendSuccess(res, { order: formatOrder(populated) });
+});
+
+export const refundAdminOrder = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  if (!mongoose.isValidObjectId(id)) {
+    throw new HttpError(400, "INVALID_ID", "Invalid order id");
+  }
+
+  const { amount, reason = "Admin initiated refund" } = req.body;
+
+  // Pre-check amount against paid order before acquiring refund lock
+  const existing = await Order.findById(id).lean();
+  if (!existing) {
+    throw new HttpError(404, "ORDER_NOT_FOUND", "Order not found");
+  }
+
+  if (
+    existing.payment?.status === "REFUNDED" ||
+    existing.orderStatus === "REFUNDED" ||
+    existing.payment?.refundStatus === "PROCESSED"
+  ) {
+    throw new HttpError(409, "ALREADY_REFUNDED", "Order has already been refunded");
+  }
+
+  if (existing.payment?.refundStatus === "PENDING") {
+    throw new HttpError(409, "REFUND_IN_PROGRESS", "A refund is already in progress for this order");
+  }
+
+  if (existing.payment?.status !== "PAID" || !existing.payment?.razorpayPaymentId) {
+    throw new HttpError(
+      409,
+      "ORDER_NOT_PAID",
+      "Only paid orders with a Razorpay payment ID can be refunded"
+    );
+  }
+
+  const refundAmount = amount ?? existing.grandTotal;
+  if (refundAmount > existing.grandTotal) {
+    throw new HttpError(
+      400,
+      "REFUND_AMOUNT_EXCEEDS_PAID",
+      "Refund amount cannot exceed the paid order total"
+    );
+  }
+
+  // Atomic lock prevents duplicate Razorpay refund calls on double-click/race
+  const lockedOrder = await Order.findOneAndUpdate(
+    {
+      _id: id,
+      "payment.status": "PAID",
+      orderStatus: { $ne: "REFUNDED" },
+      "payment.refundStatus": { $in: ["NONE", "FAILED"] },
+    },
+    {
+      $set: {
+        "payment.refundStatus": "PENDING",
+        "payment.refundAmount": refundAmount,
+        "payment.refundReason": reason,
+      },
+    },
+    { returnDocument: "after" }
+  );
+
+  if (!lockedOrder) {
+    const latest = await Order.findById(id).lean();
+    if (latest?.payment?.refundStatus === "PENDING") {
+      throw new HttpError(
+        409,
+        "REFUND_IN_PROGRESS",
+        "A refund is already in progress for this order"
+      );
+    }
+    throw new HttpError(409, "ALREADY_REFUNDED", "Order has already been refunded");
+  }
+
+  let refund;
+  try {
+    refund = await createRazorpayRefund({
+      paymentId: lockedOrder.payment.razorpayPaymentId,
+      amount: refundAmount,
+      notes: {
+        orderNumber: lockedOrder.orderNumber,
+        reason,
+        initiatedBy: req.user.id,
+      },
+    });
+  } catch (error) {
+    await Order.updateOne(
+      { _id: lockedOrder._id },
+      {
+        $set: {
+          "payment.refundStatus": "FAILED",
+          "payment.failureReason": error?.message || "Refund initiation failed",
+        },
+      }
+    );
+    throw new HttpError(
+      502,
+      "REFUND_FAILED",
+      "Failed to initiate refund with payment gateway"
+    );
+  }
+
+  const isProcessed = refund?.status === "processed";
+  const updateSet = {
+    "payment.refundId": refund?.id,
+    "payment.refundStatus": isProcessed ? "PROCESSED" : "PENDING",
+    "payment.refundAmount": refundAmount,
+    "payment.refundReason": reason,
+  };
+
+  if (isProcessed) {
+    updateSet.orderStatus = "REFUNDED";
+    updateSet["payment.status"] = "REFUNDED";
+    updateSet["payment.refundedAt"] = new Date();
+  }
+
+  // Do not restock parts or release slots automatically on refund.
+  const updatedOrder = await Order.findByIdAndUpdate(
+    lockedOrder._id,
+    { $set: updateSet },
+    { returnDocument: "after" }
+  )
+    .populate("userId", "name email phone")
+    .populate("appointmentId", "date timeSlot status bayNumber")
+    .lean();
+
+  sendSuccess(res, { order: formatOrder(updatedOrder) });
+});

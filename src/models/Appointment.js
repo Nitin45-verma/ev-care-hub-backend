@@ -49,6 +49,16 @@ const appointmentSchema = new Schema(
 
 appointmentSchema.index({ date: 1, timeSlot: 1 });
 appointmentSchema.index({ status: 1, date: 1 });
+appointmentSchema.index(
+  { date: 1, timeSlot: 1, bayNumber: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      bayNumber: { $type: "number" },
+      status: { $in: ["PENDING", "CONFIRMED", "IN_SERVICE", "READY", "COMPLETED"] },
+    },
+  }
+);
 
 export const Appointment =
   mongoose.models.Appointment || mongoose.model("Appointment", appointmentSchema);
