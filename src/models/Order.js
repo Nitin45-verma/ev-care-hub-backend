@@ -99,11 +99,20 @@ const orderSchema = new Schema(
       maxlength: 40,
     },
     userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    orderType: {
+      type: String,
+      enum: ["PARTS", "SERVICE_DEPOSIT"],
+      required: true,
+      default: "PARTS",
+    },
     items: {
       type: [orderItemSchema],
-      required: true,
+      default: [],
       validate: {
         validator(items) {
+          if (this.orderType === "SERVICE_DEPOSIT") {
+            return Array.isArray(items) && items.length === 0;
+          }
           return Array.isArray(items) && items.length > 0;
         },
         message: "Order must contain at least one item",
