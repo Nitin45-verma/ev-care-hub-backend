@@ -8,9 +8,56 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 
 const SORT_MAP = {
   newest: { createdAt: -1, _id: -1 },
-  price_asc: { price: 1, _id: 1 },
-  price_desc: { price: -1, _id: -1 },
+  price_asc: { effectivePrice: 1, _id: 1 },
+  price_desc: { effectivePrice: -1, _id: -1 },
   title_asc: { title: 1, _id: 1 },
+};
+
+const EFFECTIVE_PRICE_STAGE = {
+  $addFields: {
+    effectivePrice: {
+      $switch: {
+        branches: [
+          {
+            case: { $eq: ["$discountType", "PERCENT"] },
+            then: {
+              $max: [
+                0,
+                {
+                  $subtract: [
+                    "$price",
+                    {
+                      $round: [
+                        {
+                          $divide: [
+                            {
+                              $multiply: [
+                                "$price",
+                                { $min: [100, { $max: [0, "$discountValue"] }] },
+                              ],
+                            },
+                            100,
+                          ],
+                        },
+                        0,
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+          {
+            case: { $eq: ["$discountType", "FLAT"] },
+            then: {
+              $max: [0, { $subtract: ["$price", { $max: [0, "$discountValue"] }] }],
+            },
+          },
+        ],
+        default: "$price",
+      },
+    },
+  },
 };
 
 function escapeRegex(value) {
@@ -60,12 +107,36 @@ export async function queryParts(query, { includeInactive = false } = {}) {
   const filter = buildPartFilter(query, { includeInactive });
   const sort = SORT_MAP[query.sort] ?? SORT_MAP.newest;
   const skip = (query.page - 1) * query.limit;
+  const isPriceSort = query.sort === "price_asc" || query.sort === "price_desc";
 
-  const [parts, total, gstPercent] = await Promise.all([
-    Part.find(filter).sort(sort).skip(skip).limit(query.limit).lean(),
-    Part.countDocuments(filter),
-    getGstPercent(),
-  ]);
+  let parts;
+  let total;
+  const gstPercent = await getGstPercent();
+
+  if (isPriceSort) {
+    const [aggResult] = await Part.aggregate([
+      { $match: filter },
+      EFFECTIVE_PRICE_STAGE,
+      {
+        $facet: {
+          items: [
+            { $sort: sort },
+            { $skip: skip },
+            { $limit: query.limit },
+            { $project: { effectivePrice: 0 } },
+          ],
+          totalCount: [{ $count: "count" }],
+        },
+      },
+    ]);
+    parts = aggResult?.items ?? [];
+    total = aggResult?.totalCount?.[0]?.count ?? 0;
+  } else {
+    [parts, total] = await Promise.all([
+      Part.find(filter).sort(sort).skip(skip).limit(query.limit).lean(),
+      Part.countDocuments(filter),
+    ]);
+  }
 
   const items = parts.map((part) => formatPartResponse(part, { gstPercent }));
   const totalPages = total === 0 ? 0 : Math.ceil(total / query.limit);

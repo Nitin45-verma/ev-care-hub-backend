@@ -11,11 +11,33 @@ export const getAdminDashboard = asyncHandler(async (_req, res) => {
   const [revenueAgg, pendingCount, pendingItems, lowStockDocs, replacementOrders] =
     await Promise.all([
       Order.aggregate([
-        { $match: { "payment.status": "PAID" } },
+        {
+          $match: {
+            "payment.status": { $in: ["PAID", "PARTIALLY_REFUNDED"] },
+          },
+        },
         {
           $group: {
             _id: null,
-            totalPaise: { $sum: "$grandTotal" },
+            totalPaise: {
+              $sum: {
+                $cond: [
+                  { $eq: ["$payment.status", "PARTIALLY_REFUNDED"] },
+                  {
+                    $max: [
+                      0,
+                      {
+                        $subtract: [
+                          "$grandTotal",
+                          { $ifNull: ["$payment.refundAmount", 0] },
+                        ],
+                      },
+                    ],
+                  },
+                  "$grandTotal",
+                ],
+              },
+            },
             orderCount: { $sum: 1 },
           },
         },

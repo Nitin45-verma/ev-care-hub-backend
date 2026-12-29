@@ -28,6 +28,19 @@ export function errorHandler(err, req, res, next) {
     return;
   }
 
+  if (err?.name === "CastError") {
+    sendError(res, 400, "INVALID_ID", "Invalid identifier format");
+    return;
+  }
+
+  if (err?.name === "ValidationError") {
+    const message = Object.values(err.errors || {})
+      .map((item) => item.message)
+      .join("; ");
+    sendError(res, 400, "VALIDATION_ERROR", message || "Validation failed");
+    return;
+  }
+
   const statusCode = Number.isInteger(err.statusCode) ? err.statusCode : 500;
   const code = typeof err.code === "string" && err.code ? err.code : "INTERNAL_ERROR";
   const message =

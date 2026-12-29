@@ -110,7 +110,16 @@ export const updateAdminOrderStatus = asyncHandler(async (req, res) => {
     .populate("appointmentId", "date timeSlot status bayNumber")
     .lean();
 
-  sendSuccess(res, { order: formatOrder(populated) });
+  const responseData = { order: formatOrder(populated) };
+  if (
+    orderStatus === "CANCELLED" &&
+    ["PAID", "PARTIALLY_REFUNDED"].includes(populated.payment?.status)
+  ) {
+    responseData.warning =
+      "Order cancelled. Payment is not refunded and part stock is not restocked automatically; use the refund endpoint if a refund is required.";
+  }
+
+  sendSuccess(res, responseData);
 });
 
 export const refundAdminOrder = asyncHandler(async (req, res) => {
@@ -215,6 +224,7 @@ export const refundAdminOrder = asyncHandler(async (req, res) => {
   }
 
   const isProcessed = refund?.status === "processed";
+  const isFullRefund = refundAmount === lockedOrder.grandTotal;
   const updateSet = {
     "payment.refundId": refund?.id,
     "payment.refundStatus": isProcessed ? "PROCESSED" : "PENDING",
@@ -223,8 +233,12 @@ export const refundAdminOrder = asyncHandler(async (req, res) => {
   };
 
   if (isProcessed) {
-    updateSet.orderStatus = "REFUNDED";
-    updateSet["payment.status"] = "REFUNDED";
+    if (isFullRefund) {
+      updateSet.orderStatus = "REFUNDED";
+      updateSet["payment.status"] = "REFUNDED";
+    } else {
+      updateSet["payment.status"] = "PARTIALLY_REFUNDED";
+    }
     updateSet["payment.refundedAt"] = new Date();
   }
 

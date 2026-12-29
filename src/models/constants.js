@@ -54,6 +54,7 @@ export const PAYMENT_PROVIDERS = Object.freeze(["RAZORPAY"]);
 export const PAYMENT_STATUSES = Object.freeze([
   "CREATED",
   "PAID",
+  "PARTIALLY_REFUNDED",
   "FAILED",
   "REFUNDED",
 ]);

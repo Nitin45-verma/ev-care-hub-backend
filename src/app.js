@@ -9,14 +9,14 @@ import adminRoutes from "./routes/admin.routes.js";
 import appointmentRoutes from "./routes/appointment.routes.js";
 import { createAuthRouter } from "./routes/auth.routes.js";
 import healthRoutes from "./routes/health.routes.js";
-import orderRoutes from "./routes/order.routes.js";
+import { createOrderRouter } from "./routes/order.routes.js";
 import partRoutes from "./routes/part.routes.js";
 import paymentRoutes from "./routes/payment.routes.js";
 import settingsRoutes from "./routes/settings.routes.js";
 import slotRoutes from "./routes/slot.routes.js";
 import webhookRoutes from "./routes/webhook.routes.js";
 
-export function createApp({ authRateLimitOptions } = {}) {
+export function createApp({ authRateLimitOptions, checkoutRateLimitOptions } = {}) {
   const app = express();
 
   app.disable("x-powered-by");
@@ -53,7 +53,7 @@ export function createApp({ authRateLimitOptions } = {}) {
   app.use("/api/settings", settingsRoutes);
   app.use("/api/slots", slotRoutes);
   app.use("/api/appointments", appointmentRoutes);
-  app.use("/api/orders", orderRoutes);
+  app.use("/api/orders", createOrderRouter({ rateLimitOptions: checkoutRateLimitOptions }));
   app.use("/api/payments", paymentRoutes);
   app.use("/api/admin", adminRoutes);
 

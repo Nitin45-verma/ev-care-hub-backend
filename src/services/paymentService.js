@@ -68,7 +68,7 @@ async function tryFinalizeInTransaction({
       }
 
       if (
-        order.payment.status === "PAID" ||
+        ["PAID", "PARTIALLY_REFUNDED"].includes(order.payment.status) ||
         ["CONFIRMED", "PROCESSING", "READY", "COMPLETED"].includes(
           order.orderStatus
         )
@@ -454,18 +454,21 @@ async function handleRefundEvent(refundEntity, { succeeded }) {
   }
 
   if (succeeded) {
-    await Order.updateOne(
-      { _id: order._id },
-      {
-        $set: {
-          orderStatus: "REFUNDED",
-          "payment.status": "REFUNDED",
-          "payment.refundId": refundEntity.id,
-          "payment.refundStatus": "PROCESSED",
-          "payment.refundedAt": order.payment.refundedAt || new Date(),
-        },
-      }
-    );
+    const refundedAmt =
+      typeof refundEntity.amount === "number" ? refundEntity.amount : expectedAmount;
+    const isFullRefund = refundedAmt === order.grandTotal;
+    const updateSet = {
+      "payment.status": isFullRefund ? "REFUNDED" : "PARTIALLY_REFUNDED",
+      "payment.refundId": refundEntity.id,
+      "payment.refundAmount": refundedAmt,
+      "payment.refundStatus": "PROCESSED",
+      "payment.refundedAt": order.payment.refundedAt || new Date(),
+    };
+    if (isFullRefund) {
+      updateSet.orderStatus = "REFUNDED";
+    }
+
+    await Order.updateOne({ _id: order._id }, { $set: updateSet });
   } else {
     await Order.updateOne(
       { _id: order._id },

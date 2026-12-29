@@ -1,6 +1,8 @@
 import mongoose from "mongoose";
 import { HttpError } from "../middlewares/errorHandler.js";
 import { Appointment } from "../models/Appointment.js";
+import { Order } from "../models/Order.js";
+import { Part } from "../models/Part.js";
 import { releaseSlot, reserveSlot } from "../services/slotService.js";
 import { sendSuccess } from "../utils/apiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
@@ -66,6 +68,7 @@ export const updateAdminAppointment = asyncHandler(async (req, res) => {
 
   const session = await mongoose.startSession();
   let updatedAppointment = null;
+  let cancellationWarning = null;
 
   try {
     await session.withTransaction(async () => {
@@ -104,6 +107,31 @@ export const updateAdminAppointment = asyncHandler(async (req, res) => {
         await releaseSlot(existing.date, existing.timeSlot, { session });
       } else if (targetStatus === "CANCELLED" && existing.status !== "CANCELLED") {
         await releaseSlot(existing.date, existing.timeSlot, { session });
+
+        const orderQuery = existing.linkedOrderId
+          ? { $or: [{ _id: existing.linkedOrderId }, { appointmentId: existing._id }] }
+          : { appointmentId: existing._id };
+        const linkedOrders = await Order.find(orderQuery).session(session);
+
+        for (const ord of linkedOrders) {
+          if (ord.orderStatus === "PAYMENT_PENDING") {
+            ord.orderStatus = "CANCELLED";
+            ord.payment.status = "FAILED";
+            ord.payment.failureReason = "Linked appointment cancelled by admin";
+            await ord.save({ session });
+
+            for (const item of ord.items) {
+              await Part.findOneAndUpdate(
+                { _id: item.partId, reservedQty: { $gte: item.qty } },
+                { $inc: { reservedQty: -item.qty } },
+                { session }
+              );
+            }
+          } else if (["PAID", "PARTIALLY_REFUNDED"].includes(ord.payment?.status)) {
+            cancellationWarning =
+              "Appointment cancelled. Linked paid order(s) were not automatically refunded or restocked.";
+          }
+        }
       }
 
       const nextBayNumber =
@@ -166,5 +194,10 @@ export const updateAdminAppointment = asyncHandler(async (req, res) => {
     .populate("linkedOrderId", "orderNumber orderStatus payment.status grandTotal")
     .lean();
 
-  sendSuccess(res, { appointment: formatAppointment(populated) });
+  const responseData = { appointment: formatAppointment(populated) };
+  if (cancellationWarning) {
+    responseData.warning = cancellationWarning;
+  }
+
+  sendSuccess(res, responseData);
 });

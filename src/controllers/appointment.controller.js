@@ -1,6 +1,8 @@
 import mongoose from "mongoose";
 import { HttpError } from "../middlewares/errorHandler.js";
 import { Appointment } from "../models/Appointment.js";
+import { Order } from "../models/Order.js";
+import { Part } from "../models/Part.js";
 import { releaseSlot, reserveSlot } from "../services/slotService.js";
 import { sendSuccess } from "../utils/apiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
@@ -56,7 +58,9 @@ export const cancelAppointment = asyncHandler(async (req, res) => {
     throw new HttpError(400, "INVALID_ID", "Invalid appointment id");
   }
 
-  const existing = await Appointment.findById(id).select("userId status").lean();
+  const existing = await Appointment.findById(id)
+    .select("userId status linkedOrderId")
+    .lean();
   if (!existing) {
     throw new HttpError(404, "APPOINTMENT_NOT_FOUND", "Appointment not found");
   }
@@ -66,6 +70,26 @@ export const cancelAppointment = asyncHandler(async (req, res) => {
       403,
       "FORBIDDEN",
       "You do not have permission to cancel this appointment"
+    );
+  }
+
+  const orderQuery = existing.linkedOrderId
+    ? { $or: [{ _id: existing.linkedOrderId }, { appointmentId: existing._id }] }
+    : { appointmentId: existing._id };
+  const linkedOrders = await Order.find(orderQuery)
+    .select("orderStatus payment.status items")
+    .lean();
+
+  const hasPaidOrder = linkedOrders.some(
+    (ord) =>
+      ["PAID", "PARTIALLY_REFUNDED"].includes(ord.payment?.status) ||
+      ["CONFIRMED", "PROCESSING", "READY", "COMPLETED"].includes(ord.orderStatus)
+  );
+  if (hasPaidOrder) {
+    throw new HttpError(
+      409,
+      "LINKED_ORDER_PAID",
+      "Cannot cancel an appointment linked to a paid order; please contact support"
     );
   }
 
@@ -88,5 +112,34 @@ export const cancelAppointment = asyncHandler(async (req, res) => {
   }
 
   await releaseSlot(updated.date, updated.timeSlot);
+
+  for (const ord of linkedOrders) {
+    if (ord.orderStatus === "PAYMENT_PENDING") {
+      const cancelledOrder = await Order.findOneAndUpdate(
+        {
+          _id: ord._id,
+          orderStatus: "PAYMENT_PENDING",
+          "payment.status": { $nin: ["PAID", "PARTIALLY_REFUNDED"] },
+        },
+        {
+          $set: {
+            orderStatus: "CANCELLED",
+            "payment.status": "FAILED",
+            "payment.failureReason": "Linked appointment cancelled by customer",
+          },
+        },
+        { returnDocument: "after" }
+      );
+      if (cancelledOrder) {
+        for (const item of cancelledOrder.items) {
+          await Part.findOneAndUpdate(
+            { _id: item.partId, reservedQty: { $gte: item.qty } },
+            { $inc: { reservedQty: -item.qty } }
+          );
+        }
+      }
+    }
+  }
+
   sendSuccess(res, { appointment: formatAppointment(updated) });
 });
