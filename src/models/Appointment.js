@@ -1,0 +1,54 @@
+import mongoose from "mongoose";
+import {
+  APPOINTMENT_STATUSES,
+  APPOINTMENT_VEHICLE_TYPES,
+  SERVICE_TYPES,
+  TIME_SLOTS,
+} from "./constants.js";
+import { isIsoDate, isNonNegativeInteger } from "./validators.js";
+
+const { Schema } = mongoose;
+
+const appointmentSchema = new Schema(
+  {
+    userId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+    vehicleType: { type: String, enum: APPOINTMENT_VEHICLE_TYPES, required: true },
+    model: { type: String, required: true, trim: true, maxlength: 80 },
+    serviceType: { type: String, enum: SERVICE_TYPES, required: true },
+    date: {
+      type: String,
+      required: true,
+      trim: true,
+      validate: {
+        validator: isIsoDate,
+        message: "date must be a real calendar date in YYYY-MM-DD form",
+      },
+    },
+    timeSlot: { type: String, enum: TIME_SLOTS, required: true },
+    bayNumber: {
+      type: Number,
+      default: null,
+      validate: {
+        validator(value) {
+          return value == null || (isNonNegativeInteger(value) && value >= 1);
+        },
+        message: "bayNumber must be an integer >= 1",
+      },
+    },
+    notes: { type: String, trim: true, maxlength: 1000, default: "" },
+    status: {
+      type: String,
+      enum: APPOINTMENT_STATUSES,
+      required: true,
+      default: "PENDING",
+    },
+    linkedOrderId: { type: Schema.Types.ObjectId, ref: "Order", default: null },
+  },
+  { timestamps: true }
+);
+
+appointmentSchema.index({ date: 1, timeSlot: 1 });
+appointmentSchema.index({ status: 1, date: 1 });
+
+export const Appointment =
+  mongoose.models.Appointment || mongoose.model("Appointment", appointmentSchema);
