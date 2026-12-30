@@ -138,8 +138,7 @@ export const refundAdminOrder = asyncHandler(async (req, res) => {
 
   if (
     existing.payment?.status === "REFUNDED" ||
-    existing.orderStatus === "REFUNDED" ||
-    existing.payment?.refundStatus === "PROCESSED"
+    existing.orderStatus === "REFUNDED"
   ) {
     throw new HttpError(409, "ALREADY_REFUNDED", "Order has already been refunded");
   }
@@ -148,7 +147,10 @@ export const refundAdminOrder = asyncHandler(async (req, res) => {
     throw new HttpError(409, "REFUND_IN_PROGRESS", "A refund is already in progress for this order");
   }
 
-  if (existing.payment?.status !== "PAID" || !existing.payment?.razorpayPaymentId) {
+  if (
+    !["PAID", "PARTIALLY_REFUNDED"].includes(existing.payment?.status) ||
+    !existing.payment?.razorpayPaymentId
+  ) {
     throw new HttpError(
       409,
       "ORDER_NOT_PAID",
@@ -156,12 +158,18 @@ export const refundAdminOrder = asyncHandler(async (req, res) => {
     );
   }
 
-  const refundAmount = amount ?? existing.grandTotal;
-  if (refundAmount > existing.grandTotal) {
+  const confirmedRefunded = existing.payment?.refundAmount ?? 0;
+  const remainingRefundable = existing.grandTotal - confirmedRefunded;
+  if (remainingRefundable <= 0) {
+    throw new HttpError(409, "ALREADY_REFUNDED", "Order has already been fully refunded");
+  }
+
+  const refundAmount = amount ?? remainingRefundable;
+  if (refundAmount > remainingRefundable) {
     throw new HttpError(
       400,
       "REFUND_AMOUNT_EXCEEDS_PAID",
-      "Refund amount cannot exceed the paid order total"
+      "Refund amount cannot exceed the remaining refundable paid amount"
     );
   }
 
@@ -169,14 +177,20 @@ export const refundAdminOrder = asyncHandler(async (req, res) => {
   const lockedOrder = await Order.findOneAndUpdate(
     {
       _id: id,
-      "payment.status": "PAID",
+      "payment.status": { $in: ["PAID", "PARTIALLY_REFUNDED"] },
       orderStatus: { $ne: "REFUNDED" },
-      "payment.refundStatus": { $in: ["NONE", "FAILED"] },
+      "payment.refundStatus": { $ne: "PENDING" },
+      $expr: {
+        $lte: [
+          { $add: [{ $ifNull: ["$payment.refundAmount", 0] }, refundAmount] },
+          "$grandTotal",
+        ],
+      },
     },
     {
       $set: {
         "payment.refundStatus": "PENDING",
-        "payment.refundAmount": refundAmount,
+        "payment.pendingRefundAmount": refundAmount,
         "payment.refundReason": reason,
       },
     },
@@ -190,6 +204,16 @@ export const refundAdminOrder = asyncHandler(async (req, res) => {
         409,
         "REFUND_IN_PROGRESS",
         "A refund is already in progress for this order"
+      );
+    }
+    if (
+      latest &&
+      refundAmount > latest.grandTotal - (latest.payment?.refundAmount ?? 0)
+    ) {
+      throw new HttpError(
+        400,
+        "REFUND_AMOUNT_EXCEEDS_PAID",
+        "Refund amount cannot exceed the remaining refundable paid amount"
       );
     }
     throw new HttpError(409, "ALREADY_REFUNDED", "Order has already been refunded");
@@ -212,6 +236,7 @@ export const refundAdminOrder = asyncHandler(async (req, res) => {
       {
         $set: {
           "payment.refundStatus": "FAILED",
+          "payment.pendingRefundAmount": 0,
           "payment.failureReason": error?.message || "Refund initiation failed",
         },
       }
@@ -224,22 +249,26 @@ export const refundAdminOrder = asyncHandler(async (req, res) => {
   }
 
   const isProcessed = refund?.status === "processed";
-  const isFullRefund = refundAmount === lockedOrder.grandTotal;
   const updateSet = {
     "payment.refundId": refund?.id,
     "payment.refundStatus": isProcessed ? "PROCESSED" : "PENDING",
-    "payment.refundAmount": refundAmount,
     "payment.refundReason": reason,
   };
 
   if (isProcessed) {
+    const newTotalRefunded = confirmedRefunded + refundAmount;
+    const isFullRefund = newTotalRefunded >= lockedOrder.grandTotal;
+    updateSet["payment.refundAmount"] = newTotalRefunded;
+    updateSet["payment.pendingRefundAmount"] = 0;
     if (isFullRefund) {
       updateSet.orderStatus = "REFUNDED";
       updateSet["payment.status"] = "REFUNDED";
     } else {
       updateSet["payment.status"] = "PARTIALLY_REFUNDED";
     }
-    updateSet["payment.refundedAt"] = new Date();
+    updateSet["payment.refundedAt"] = lockedOrder.payment?.refundedAt || new Date();
+  } else {
+    updateSet["payment.pendingRefundAmount"] = refundAmount;
   }
 
   // Do not restock parts or release slots automatically on refund.

@@ -81,6 +81,13 @@ const bannerSchema = z.object({
   isActive: z.boolean().optional().default(true),
 });
 
+const announcementSchema = z.object({
+  title: z.string().trim().min(1).max(160),
+  message: z.string().trim().max(300).optional().default(""),
+  href: z.string().trim().max(300).optional().default(""),
+  isActive: z.boolean().optional().default(true),
+});
+
 export const updateSettingsSchema = z.object({
   centerName: z.string().trim().min(2).max(120),
   address: z.object({
@@ -109,6 +116,7 @@ export const updateSettingsSchema = z.object({
     ),
   slotCapacity: z.number().int().min(1).max(100),
   banners: z.array(bannerSchema).max(20).default([]),
+  announcements: z.array(announcementSchema).max(20).optional().default([]),
   gstPercent: z.number().int().min(0).max(100),
   defaultLaborCharge: z.number().int().min(0).default(0),
   serviceDepositAmount: z.number().int().min(0).default(0),

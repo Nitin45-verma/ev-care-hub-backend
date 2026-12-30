@@ -180,6 +180,7 @@ describe("Admin & Settings API (Step 8)", () => {
       ["get", "/api/admin/settings"],
       ["put", "/api/admin/settings"],
       ["get", "/api/admin/parts"],
+      ["get", `/api/admin/parts/${fakeId}`],
       ["post", "/api/admin/parts"],
       ["patch", `/api/admin/parts/${fakeId}`],
       ["delete", `/api/admin/parts/${fakeId}`],
@@ -765,5 +766,294 @@ describe("Admin & Settings API (Step 8)", () => {
     assert.equal(dash.todaysReplacementQueue.date, today);
     assert.equal(dash.todaysReplacementQueue.count, 1);
     assert.equal(dash.todaysReplacementQueue.items[0].orderNumber, "ORD-PAID-1");
+  });
+
+  it("returns a single part by id on GET /api/admin/parts/:id (including inactive) and validates id", async () => {
+    const app = createApp({ authRateLimitOptions: { max: 100 } });
+    const { token: adminToken } = await createAndLoginUser(app, {
+      email: "admin-part-get@example.com",
+      role: "admin",
+    });
+
+    const part = await Part.create({
+      title: "Hidden Controller",
+      slug: "hidden-controller",
+      sku: "EC-CTL-099",
+      category: "CONTROLLER",
+      vehicleType: "OLA_S1",
+      description: "Inactive part",
+      price: 199900,
+      discountType: "NONE",
+      discountValue: 0,
+      quantity: 4,
+      lowStockThreshold: 1,
+      laborCharge: 15000,
+      isReplacementAvailable: true,
+      isActive: false,
+    });
+
+    const badRes = await request(app)
+      .get("/api/admin/parts/not-an-id")
+      .set("Authorization", `Bearer ${adminToken}`);
+    assert.equal(badRes.status, 400);
+    assert.equal(badRes.body.error.code, "INVALID_ID");
+
+    const missingRes = await request(app)
+      .get(`/api/admin/parts/${new mongoose.Types.ObjectId().toString()}`)
+      .set("Authorization", `Bearer ${adminToken}`);
+    assert.equal(missingRes.status, 404);
+
+    const okRes = await request(app)
+      .get(`/api/admin/parts/${part._id.toString()}`)
+      .set("Authorization", `Bearer ${adminToken}`);
+    assert.equal(okRes.status, 200);
+    assert.equal(okRes.body.data.part.sku, "EC-CTL-099");
+    assert.equal(okRes.body.data.part.isActive, false);
+  });
+
+  it("supports a second partial refund safely without exceeding the paid amount", async () => {
+    const app = createApp({ authRateLimitOptions: { max: 100 } });
+    await seedSettings({ gstPercent: 18, slotCapacity: 2 });
+
+    const { token: custToken } = await createAndLoginUser(app, {
+      email: "cust-multi-refund@example.com",
+      role: "customer",
+    });
+    const { token: adminToken } = await createAndLoginUser(app, {
+      email: "admin-multi-refund@example.com",
+      role: "admin",
+    });
+
+    const part = await Part.create({
+      title: "Battery Pack",
+      slug: "battery-pack-multi-refund",
+      sku: "EV-BAT-MR-1",
+      category: "BATTERY",
+      vehicleType: "OLA_S1",
+      description: "Battery pack",
+      price: 100000,
+      discountType: "NONE",
+      discountValue: 0,
+      quantity: 5,
+      reservedQty: 0,
+      lowStockThreshold: 1,
+      laborCharge: 0,
+      isReplacementAvailable: false,
+      isActive: true,
+    });
+
+    const checkoutRes = await request(app)
+      .post("/api/orders/checkout")
+      .set("Authorization", `Bearer ${custToken}`)
+      .send({
+        items: [{ partId: part._id.toString(), qty: 1, fulfillmentType: "BUY" }],
+        deliveryMethod: "PICKUP",
+      });
+    assert.equal(checkoutRes.status, 201);
+    const order = checkoutRes.body.data.order;
+    const paidTotal = order.grandTotal; // 118000
+
+    const paymentId = "pay_multi_refund_1";
+    const captureRaw = JSON.stringify({
+      event: "payment.captured",
+      payload: {
+        payment: {
+          entity: {
+            id: paymentId,
+            order_id: order.payment.razorpayOrderId,
+            amount: paidTotal,
+            currency: "INR",
+          },
+        },
+      },
+    });
+    const capRes = await request(app)
+      .post("/api/webhooks/razorpay")
+      .set("Content-Type", "application/json")
+      .set("x-razorpay-signature", signWebhook(captureRaw))
+      .set("x-razorpay-event-id", "evt_mr_cap_1")
+      .send(captureRaw);
+    assert.equal(capRes.status, 200);
+
+    // 1st partial refund: 30,000 paise (mock Razorpay returns status: "pending")
+    const firstAmt = 30000;
+    const r1 = await request(app)
+      .post(`/api/admin/orders/${order.id}/refund`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ amount: firstAmt, reason: "First partial refund" });
+    assert.equal(r1.status, 200);
+
+    const wh1Raw = JSON.stringify({
+      event: "refund.processed",
+      payload: {
+        refund: {
+          entity: {
+            id: "rfnd_mr_1",
+            payment_id: paymentId,
+            amount: firstAmt,
+            currency: "INR",
+          },
+        },
+      },
+    });
+    const wh1 = await request(app)
+      .post("/api/webhooks/razorpay")
+      .set("Content-Type", "application/json")
+      .set("x-razorpay-signature", signWebhook(wh1Raw))
+      .set("x-razorpay-event-id", "evt_mr_rfnd_1")
+      .send(wh1Raw);
+    assert.equal(wh1.status, 200);
+
+    let dbOrder = await Order.findById(order.id).lean();
+    assert.equal(dbOrder.payment.status, "PARTIALLY_REFUNDED");
+    assert.equal(dbOrder.payment.refundAmount, firstAmt);
+    assert.equal(dbOrder.payment.refundStatus, "PROCESSED");
+
+    // Attempt exceeding remaining refundable (paidTotal - firstAmt + 1) -> 400
+    const remaining = paidTotal - firstAmt;
+    const overSecond = await request(app)
+      .post(`/api/admin/orders/${order.id}/refund`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ amount: remaining + 1, reason: "Too much" });
+    assert.equal(overSecond.status, 400);
+    assert.equal(overSecond.body.error.code, "REFUND_AMOUNT_EXCEEDS_PAID");
+
+    // 2nd partial refund: 40,000 paise
+    const secondAmt = 40000;
+    const r2 = await request(app)
+      .post(`/api/admin/orders/${order.id}/refund`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ amount: secondAmt, reason: "Second partial refund" });
+    assert.equal(r2.status, 200);
+
+    // Concurrent 3rd refund while 2nd is PENDING -> 409 REFUND_IN_PROGRESS
+    const whilePending = await request(app)
+      .post(`/api/admin/orders/${order.id}/refund`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ amount: 10000, reason: "While pending" });
+    assert.equal(whilePending.status, 409);
+    assert.equal(whilePending.body.error.code, "REFUND_IN_PROGRESS");
+
+    const wh2Raw = JSON.stringify({
+      event: "refund.processed",
+      payload: {
+        refund: {
+          entity: {
+            id: "rfnd_mr_2",
+            payment_id: paymentId,
+            amount: secondAmt,
+            currency: "INR",
+          },
+        },
+      },
+    });
+    const wh2 = await request(app)
+      .post("/api/webhooks/razorpay")
+      .set("Content-Type", "application/json")
+      .set("x-razorpay-signature", signWebhook(wh2Raw))
+      .set("x-razorpay-event-id", "evt_mr_rfnd_2")
+      .send(wh2Raw);
+    assert.equal(wh2.status, 200);
+
+    dbOrder = await Order.findById(order.id).lean();
+    assert.equal(dbOrder.payment.status, "PARTIALLY_REFUNDED");
+    assert.equal(dbOrder.payment.refundAmount, firstAmt + secondAmt);
+    assert.equal(dbOrder.orderStatus, "CONFIRMED");
+
+    // Final refund of exact remaining balance (without specifying amount) -> REFUNDED
+    const finalRemaining = paidTotal - firstAmt - secondAmt;
+    const r3 = await request(app)
+      .post(`/api/admin/orders/${order.id}/refund`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ reason: "Final remainder" });
+    assert.equal(r3.status, 200);
+
+    const wh3Raw = JSON.stringify({
+      event: "refund.processed",
+      payload: {
+        refund: {
+          entity: {
+            id: "rfnd_mr_3",
+            payment_id: paymentId,
+            amount: finalRemaining,
+            currency: "INR",
+          },
+        },
+      },
+    });
+    const wh3 = await request(app)
+      .post("/api/webhooks/razorpay")
+      .set("Content-Type", "application/json")
+      .set("x-razorpay-signature", signWebhook(wh3Raw))
+      .set("x-razorpay-event-id", "evt_mr_rfnd_3")
+      .send(wh3Raw);
+    assert.equal(wh3.status, 200);
+
+    dbOrder = await Order.findById(order.id).lean();
+    assert.equal(dbOrder.payment.status, "REFUNDED");
+    assert.equal(dbOrder.orderStatus, "REFUNDED");
+    assert.equal(dbOrder.payment.refundAmount, paidTotal);
+
+    // Any further refund is rejected with 409 ALREADY_REFUNDED
+    const afterFull = await request(app)
+      .post(`/api/admin/orders/${order.id}/refund`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ amount: 100, reason: "Extra" });
+    assert.equal(afterFull.status, 409);
+    assert.equal(afterFull.body.error.code, "ALREADY_REFUNDED");
+  });
+
+  it("saves announcements in admin settings and exposes only active announcements publicly", async () => {
+    const app = createApp({ authRateLimitOptions: { max: 100 } });
+    const { token: adminToken } = await createAndLoginUser(app, {
+      email: "admin-ann@example.com",
+      role: "admin",
+    });
+
+    const putRes = await request(app)
+      .put("/api/admin/settings")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({
+        centerName: "EV Care Hub",
+        address: {
+          line1: "Plot 12, EV Park",
+          line2: "",
+          city: "Bengaluru",
+          state: "Karnataka",
+          postalCode: "560001",
+        },
+        phone: "9876543210",
+        operatingHours: { days: "Mon-Sat", open: "09:00", close: "18:00" },
+        slotCapacity: 3,
+        banners: [],
+        announcements: [
+          {
+            title: "Sunday Battery Camp",
+            message: "Free health checkup for Ola S1 scooters.",
+            href: "/appointments",
+            isActive: true,
+          },
+          {
+            title: "Draft Holiday Notice",
+            message: "Hidden from public",
+            href: "",
+            isActive: false,
+          },
+        ],
+        gstPercent: 18,
+        defaultLaborCharge: 15000,
+        serviceDepositAmount: 50000,
+      });
+
+    assert.equal(putRes.status, 200);
+    assert.equal(putRes.body.data.settings.announcements.length, 2);
+
+    const pubRes = await request(app).get("/api/settings");
+    assert.equal(pubRes.status, 200);
+    assert.equal(pubRes.body.data.settings.announcements.length, 1);
+    assert.equal(
+      pubRes.body.data.settings.announcements[0].title,
+      "Sunday Battery Camp"
+    );
   });
 });

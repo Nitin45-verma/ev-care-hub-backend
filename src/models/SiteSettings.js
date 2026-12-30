@@ -61,6 +61,16 @@ const bannerSchema = new Schema(
   { _id: true }
 );
 
+const announcementSchema = new Schema(
+  {
+    title: { type: String, required: true, trim: true, maxlength: 160 },
+    message: { type: String, trim: true, maxlength: 300, default: "" },
+    href: { type: String, trim: true, maxlength: 300, default: "" },
+    isActive: { type: Boolean, required: true, default: true },
+  },
+  { _id: true }
+);
+
 const siteSettingsSchema = new Schema(
   {
     key: {
@@ -94,6 +104,7 @@ const siteSettingsSchema = new Schema(
       },
     },
     banners: { type: [bannerSchema], default: [] },
+    announcements: { type: [announcementSchema], default: [] },
     gstPercent: {
       type: Number,
       required: true,

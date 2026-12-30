@@ -87,6 +87,7 @@ const paymentSchema = new Schema(
     },
     refundId: { type: String, trim: true, maxlength: 64, default: undefined },
     refundAmount: paisePath({ required: false }),
+    pendingRefundAmount: paisePath({ required: false, defaultValue: 0 }),
     refundStatus: {
       type: String,
       enum: ["NONE", "PENDING", "PROCESSED", "FAILED"],

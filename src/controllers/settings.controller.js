@@ -20,6 +20,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   },
   slotCapacity: 2,
   banners: [],
+  announcements: [],
   gstPercent: 18,
   defaultLaborCharge: 0,
   serviceDepositAmount: 0,
@@ -39,6 +40,17 @@ function pickPublicSettings(doc) {
         }))
     : [];
 
+  const activeAnnouncements = Array.isArray(source.announcements)
+    ? source.announcements
+        .filter((item) => item && item.isActive !== false)
+        .map((item) => ({
+          id: item._id ? item._id.toString() : undefined,
+          title: item.title,
+          message: item.message ?? "",
+          href: item.href ?? "",
+        }))
+    : [];
+
   return {
     centerName: source.centerName,
     address: source.address,
@@ -46,6 +58,7 @@ function pickPublicSettings(doc) {
     operatingHours: source.operatingHours,
     slotCapacity: source.slotCapacity,
     banners: activeBanners,
+    announcements: activeAnnouncements,
     gstPercent: source.gstPercent,
     defaultLaborCharge: source.defaultLaborCharge ?? 0,
     serviceDepositAmount: source.serviceDepositAmount ?? 0,
@@ -69,6 +82,15 @@ function formatAdminSettings(doc) {
           fileId: banner.fileId,
           href: banner.href ?? "",
           isActive: banner.isActive !== false,
+        }))
+      : [],
+    announcements: Array.isArray(source.announcements)
+      ? source.announcements.map((item) => ({
+          id: item._id ? item._id.toString() : undefined,
+          title: item.title,
+          message: item.message ?? "",
+          href: item.href ?? "",
+          isActive: item.isActive !== false,
         }))
       : [],
     gstPercent: source.gstPercent,

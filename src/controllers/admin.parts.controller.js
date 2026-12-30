@@ -50,6 +50,21 @@ export const listAdminParts = asyncHandler(async (req, res) => {
   sendSuccess(res, result);
 });
 
+export const getAdminPartById = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  if (!mongoose.isValidObjectId(id)) {
+    throw new HttpError(400, "INVALID_ID", "Invalid part id");
+  }
+
+  const part = await Part.findById(id).lean();
+  if (!part) {
+    throw new HttpError(404, "PART_NOT_FOUND", "Part not found");
+  }
+
+  const gstPercent = await getGstPercent();
+  sendSuccess(res, { part: formatPartResponse(part, { gstPercent }) });
+});
+
 export const createPart = asyncHandler(async (req, res) => {
   const payload = { ...req.body };
   if (!payload.slug) {

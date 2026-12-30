@@ -12,6 +12,7 @@ import {
 import {
   createPart,
   deleteAdminImage,
+  getAdminPartById,
   listAdminParts,
   softDeletePart,
   updatePart,
@@ -51,6 +52,7 @@ router.get("/ping", (req, res) => {
 router.get("/dashboard", getAdminDashboard);
 
 router.get("/parts", validate(adminPartsQuerySchema, "query"), listAdminParts);
+router.get("/parts/:id", getAdminPartById);
 router.post("/parts", validate(createPartSchema), createPart);
 router.patch("/parts/:id", validate(updatePartSchema), updatePart);
 router.delete("/parts/:id", softDeletePart);

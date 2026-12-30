@@ -445,7 +445,22 @@ async function handleRefundEvent(refundEntity, { succeeded }) {
     throw new HttpError(400, "CURRENCY_MISMATCH", "Refund currency mismatch");
   }
 
-  const expectedAmount = order.payment.refundAmount ?? order.grandTotal;
+  if (
+    succeeded &&
+    refundEntity.id &&
+    order.payment.refundId === refundEntity.id &&
+    order.payment.refundStatus === "PROCESSED"
+  ) {
+    return { handled: true, orderId: order._id.toString(), alreadyProcessed: true };
+  }
+
+  const confirmedSoFar = order.payment.refundAmount || 0;
+  const remainingRefundable = Math.max(0, order.grandTotal - confirmedSoFar);
+  const expectedAmount =
+    order.payment.pendingRefundAmount > 0
+      ? order.payment.pendingRefundAmount
+      : remainingRefundable;
+
   if (
     typeof refundEntity.amount === "number" &&
     refundEntity.amount !== expectedAmount
@@ -456,11 +471,13 @@ async function handleRefundEvent(refundEntity, { succeeded }) {
   if (succeeded) {
     const refundedAmt =
       typeof refundEntity.amount === "number" ? refundEntity.amount : expectedAmount;
-    const isFullRefund = refundedAmt === order.grandTotal;
+    const newTotalRefunded = Math.min(order.grandTotal, confirmedSoFar + refundedAmt);
+    const isFullRefund = newTotalRefunded >= order.grandTotal;
     const updateSet = {
       "payment.status": isFullRefund ? "REFUNDED" : "PARTIALLY_REFUNDED",
       "payment.refundId": refundEntity.id,
-      "payment.refundAmount": refundedAmt,
+      "payment.refundAmount": newTotalRefunded,
+      "payment.pendingRefundAmount": 0,
       "payment.refundStatus": "PROCESSED",
       "payment.refundedAt": order.payment.refundedAt || new Date(),
     };
@@ -476,6 +493,7 @@ async function handleRefundEvent(refundEntity, { succeeded }) {
         $set: {
           "payment.refundId": refundEntity.id,
           "payment.refundStatus": "FAILED",
+          "payment.pendingRefundAmount": 0,
           "payment.failureReason":
             refundEntity.error_reason || "Refund processing failed",
         },
