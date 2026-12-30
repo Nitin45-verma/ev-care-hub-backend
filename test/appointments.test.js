@@ -11,6 +11,7 @@ const REFRESH_SECRET = "test-refresh-secret-at-least-32-chars-long";
 let mongoServer;
 let createApp;
 let Appointment;
+let Order;
 let SiteSettings;
 let SlotBooking;
 let User;
@@ -83,6 +84,7 @@ before(async () => {
 
   ({ createApp } = await import("../src/app.js"));
   ({ Appointment } = await import("../src/models/Appointment.js"));
+  ({ Order } = await import("../src/models/Order.js"));
   ({ SiteSettings } = await import("../src/models/SiteSettings.js"));
   ({ SlotBooking } = await import("../src/models/SlotBooking.js"));
   ({ User } = await import("../src/models/User.js"));
@@ -90,6 +92,7 @@ before(async () => {
 
   await Promise.all([
     Appointment.init(),
+    Order.init(),
     SiteSettings.init(),
     SlotBooking.init(),
     User.init(),
@@ -106,6 +109,7 @@ after(async () => {
 beforeEach(async () => {
   await Promise.all([
     Appointment.deleteMany({}),
+    Order.deleteMany({}),
     SiteSettings.deleteMany({}),
     SlotBooking.deleteMany({}),
     User.deleteMany({}),
@@ -261,5 +265,70 @@ describe("Slots & Appointments API", () => {
       timeSlot: "11:00-12:00",
     }).lean();
     assert.equal(booking.bookedCount, 0);
+  });
+
+  it("includes linkedOrder and sets canCancel=false with reason when appointment is linked to a paid order", async () => {
+    const app = createApp();
+    await seedSettings();
+    const userToken = await createAndLoginCustomer(app, "paid-appt@example.com");
+    const targetDate = futureDateKolkata(5);
+
+    const createRes = await request(app)
+      .post("/api/appointments")
+      .set("Authorization", `Bearer ${userToken}`)
+      .send({
+        vehicleType: "OLA_S1",
+        model: "Ola S1 Pro",
+        serviceType: "INSTALLATION",
+        date: targetDate,
+        timeSlot: "10:00-11:00",
+      });
+    assert.equal(createRes.status, 201);
+    const apptId = createRes.body.data.appointment.id;
+
+    // Before paid order: canCancel is true
+    const beforeList = await request(app)
+      .get("/api/appointments/my")
+      .set("Authorization", `Bearer ${userToken}`);
+    assert.equal(beforeList.status, 200);
+    assert.equal(beforeList.body.data.items[0].canCancel, true);
+    assert.equal(beforeList.body.data.items[0].linkedOrder, null);
+
+    // Link a paid order
+    const apptDoc = await Appointment.findById(apptId).lean();
+    const paidOrder = await Order.create({
+      orderNumber: "EV-PAID-APPT-1",
+      userId: apptDoc.userId,
+      orderType: "SERVICE_DEPOSIT",
+      items: [],
+      subtotal: 50000,
+      laborTotal: 0,
+      discountTotal: 0,
+      taxTotal: 0,
+      grandTotal: 50000,
+      deliveryMethod: "CENTER",
+      appointmentId: apptDoc._id,
+      orderStatus: "CONFIRMED",
+      payment: {
+        provider: "RAZORPAY",
+        razorpayOrderId: "order_paid_appt_1",
+        razorpayPaymentId: "pay_paid_appt_1",
+        status: "PAID",
+      },
+    });
+    await Appointment.findByIdAndUpdate(apptId, {
+      linkedOrderId: paidOrder._id,
+      status: "CONFIRMED",
+    });
+
+    const afterList = await request(app)
+      .get("/api/appointments/my")
+      .set("Authorization", `Bearer ${userToken}`);
+    assert.equal(afterList.status, 200);
+    const item = afterList.body.data.items[0];
+    assert.equal(item.canCancel, false);
+    assert.ok(item.cannotCancelReason);
+    assert.equal(item.linkedOrder.orderNumber, "EV-PAID-APPT-1");
+    assert.equal(item.linkedOrder.paymentStatus, "PAID");
   });
 });

@@ -47,8 +47,75 @@ export const getMyAppointments = asyncHandler(async (req, res) => {
     .sort({ date: -1, timeSlot: 1, createdAt: -1 })
     .lean();
 
+  const appointmentIds = appointments.map((appt) => appt._id);
+  const linkedOrderIds = appointments
+    .map((appt) => appt.linkedOrderId)
+    .filter(Boolean);
+
+  let ordersByApptId = new Map();
+  let ordersById = new Map();
+
+  if (appointmentIds.length > 0 || linkedOrderIds.length > 0) {
+    const relatedOrders = await Order.find({
+      userId: req.user.id,
+      $or: [
+        ...(appointmentIds.length > 0
+          ? [{ appointmentId: { $in: appointmentIds } }]
+          : []),
+        ...(linkedOrderIds.length > 0
+          ? [{ _id: { $in: linkedOrderIds } }]
+          : []),
+      ],
+    })
+      .select("orderNumber orderStatus payment.status appointmentId")
+      .lean();
+
+    for (const ord of relatedOrders) {
+      ordersById.set(ord._id.toString(), ord);
+      if (ord.appointmentId) {
+        ordersByApptId.set(ord.appointmentId.toString(), ord);
+      }
+    }
+  }
+
+  const items = appointments.map((appt) => {
+    const formatted = formatAppointment(appt);
+    const linkedOrder =
+      (appt.linkedOrderId && ordersById.get(appt.linkedOrderId.toString())) ||
+      ordersByApptId.get(appt._id.toString()) ||
+      null;
+
+    const isPaidOrder = linkedOrder
+      ? ["PAID", "PARTIALLY_REFUNDED"].includes(linkedOrder.payment?.status) ||
+        ["CONFIRMED", "PROCESSING", "READY", "COMPLETED"].includes(
+          linkedOrder.orderStatus
+        )
+      : false;
+
+    const isCancellableStatus = CANCELLABLE_STATUSES.includes(appt.status);
+    const canCancel = isCancellableStatus && !isPaidOrder;
+    const cannotCancelReason =
+      isCancellableStatus && isPaidOrder
+        ? "Cannot cancel an appointment linked to a paid order; please contact support"
+        : null;
+
+    return {
+      ...formatted,
+      linkedOrder: linkedOrder
+        ? {
+            id: linkedOrder._id.toString(),
+            orderNumber: linkedOrder.orderNumber,
+            orderStatus: linkedOrder.orderStatus,
+            paymentStatus: linkedOrder.payment?.status ?? null,
+          }
+        : null,
+      canCancel,
+      cannotCancelReason,
+    };
+  });
+
   sendSuccess(res, {
-    items: appointments.map(formatAppointment),
+    items,
   });
 });
 

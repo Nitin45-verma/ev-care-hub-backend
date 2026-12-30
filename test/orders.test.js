@@ -483,4 +483,102 @@ describe("Orders & Checkout API", () => {
     }).lean();
     assert.equal(updatedSlot.bookedCount, 0);
   });
+
+  it("enforces auth and ownership on GET /api/orders/:id and GET /api/orders/my, and populates appointment summary", async () => {
+    const app = createApp();
+    await seedSettings();
+    installMockRazorpay();
+
+    const ownerToken = await createAndLoginCustomer(app, "owner-order@example.com");
+    const otherToken = await createAndLoginCustomer(app, "other-order@example.com");
+    const targetDate = futureDateKolkata(4);
+
+    const part = await Part.create({
+      title: "Rear Brake Shoe",
+      slug: "rear-brake-shoe",
+      sku: "EC-BRK-991",
+      category: "BRAKE",
+      vehicleType: "EV_RICKSHAW",
+      description: "Brake shoe",
+      price: 50000,
+      discountType: "NONE",
+      discountValue: 0,
+      quantity: 5,
+      reservedQty: 0,
+      lowStockThreshold: 1,
+      laborCharge: 10000,
+      isReplacementAvailable: true,
+    });
+
+    const checkoutRes = await request(app)
+      .post("/api/orders/checkout")
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .send({
+        items: [
+          {
+            partId: part._id.toString(),
+            qty: 1,
+            fulfillmentType: "REPLACE_AT_CENTER",
+          },
+        ],
+        deliveryMethod: "CENTER",
+        appointment: {
+          vehicleType: "EV_RICKSHAW",
+          model: "TreO",
+          serviceType: "INSTALLATION",
+          date: targetDate,
+          timeSlot: "10:00-11:00",
+        },
+      });
+    assert.equal(checkoutRes.status, 201);
+    const orderId = checkoutRes.body.data.order.id;
+
+    // Guest rejected
+    const guestRes = await request(app).get(`/api/orders/${orderId}`);
+    assert.equal(guestRes.status, 401);
+
+    // Invalid ID rejected
+    const badIdRes = await request(app)
+      .get("/api/orders/not-a-valid-id")
+      .set("Authorization", `Bearer ${ownerToken}`);
+    assert.equal(badIdRes.status, 400);
+    assert.equal(badIdRes.body.error.code, "INVALID_ID");
+
+    // Non-existent ID returns 404
+    const missingRes = await request(app)
+      .get(`/api/orders/${new mongoose.Types.ObjectId().toString()}`)
+      .set("Authorization", `Bearer ${ownerToken}`);
+    assert.equal(missingRes.status, 404);
+
+    // Another customer cannot view the order
+    const otherRes = await request(app)
+      .get(`/api/orders/${orderId}`)
+      .set("Authorization", `Bearer ${otherToken}`);
+    assert.equal(otherRes.status, 403);
+    assert.equal(otherRes.body.error.code, "FORBIDDEN");
+
+    // Another customer's /my list does not include owner's order
+    const otherListRes = await request(app)
+      .get("/api/orders/my")
+      .set("Authorization", `Bearer ${otherToken}`);
+    assert.equal(otherListRes.status, 200);
+    assert.equal(otherListRes.body.data.items.length, 0);
+
+    // Owner gets full order with populated appointment summary
+    const ownerRes = await request(app)
+      .get(`/api/orders/${orderId}`)
+      .set("Authorization", `Bearer ${ownerToken}`);
+    assert.equal(ownerRes.status, 200);
+    assert.equal(ownerRes.body.data.order.id, orderId);
+    assert.equal(ownerRes.body.data.order.appointment.date, targetDate);
+    assert.equal(ownerRes.body.data.order.appointment.timeSlot, "10:00-11:00");
+    assert.equal(ownerRes.body.data.order.appointment.model, "TreO");
+
+    const ownerListRes = await request(app)
+      .get("/api/orders/my")
+      .set("Authorization", `Bearer ${ownerToken}`);
+    assert.equal(ownerListRes.status, 200);
+    assert.equal(ownerListRes.body.data.items.length, 1);
+    assert.equal(ownerListRes.body.data.items[0].appointment.date, targetDate);
+  });
 });
