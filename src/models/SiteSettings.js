@@ -71,6 +71,17 @@ const announcementSchema = new Schema(
   { _id: true }
 );
 
+function isOptionalHttpUrl(value) {
+  if (value === "" || value == null) return true;
+  if (typeof value !== "string") return false;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 const siteSettingsSchema = new Schema(
   {
     key: {
@@ -89,6 +100,45 @@ const siteSettingsSchema = new Schema(
       validate: {
         validator: isIndianMobile,
         message: "Phone must be a 10-digit Indian mobile number",
+      },
+    },
+    extraPhones: {
+      type: [
+        {
+          type: String,
+          trim: true,
+          validate: {
+            validator: isIndianMobile,
+            message: "Each extra phone must be a 10-digit Indian mobile number",
+          },
+        },
+      ],
+      default: [],
+      validate: {
+        validator(value) {
+          return Array.isArray(value) && value.length <= 5;
+        },
+        message: "At most 5 extra phone numbers are allowed",
+      },
+    },
+    instagram: {
+      type: String,
+      trim: true,
+      maxlength: 300,
+      default: "",
+      validate: {
+        validator: isOptionalHttpUrl,
+        message: "instagram must be a valid http(s) URL",
+      },
+    },
+    mapsUrl: {
+      type: String,
+      trim: true,
+      maxlength: 500,
+      default: "",
+      validate: {
+        validator: isOptionalHttpUrl,
+        message: "mapsUrl must be a valid http(s) URL",
       },
     },
     operatingHours: { type: operatingHoursSchema, required: true },

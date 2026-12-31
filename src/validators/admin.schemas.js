@@ -88,6 +88,20 @@ const announcementSchema = z.object({
   isActive: z.boolean().optional().default(true),
 });
 
+const optionalHttpUrlSchema = z
+  .string()
+  .trim()
+  .max(500)
+  .refine((value) => {
+    if (!value) return true;
+    try {
+      const parsed = new URL(value);
+      return parsed.protocol === "http:" || parsed.protocol === "https:";
+    } catch {
+      return false;
+    }
+  }, "Must be a valid http(s) URL");
+
 export const updateSettingsSchema = z.object({
   centerName: z.string().trim().min(2).max(120),
   address: z.object({
@@ -104,6 +118,18 @@ export const updateSettingsSchema = z.object({
     .string()
     .trim()
     .refine(isIndianMobile, "Phone must be a 10-digit Indian mobile number"),
+  extraPhones: z
+    .array(
+      z
+        .string()
+        .trim()
+        .refine(isIndianMobile, "Each extra phone must be a 10-digit Indian mobile number")
+    )
+    .max(5, "At most 5 extra phone numbers are allowed")
+    .optional()
+    .default([]),
+  instagram: optionalHttpUrlSchema.max(300).optional().default(""),
+  mapsUrl: optionalHttpUrlSchema.optional().default(""),
   operatingHours: z
     .object({
       days: z.string().trim().min(2).max(80),

@@ -1051,9 +1051,76 @@ describe("Admin & Settings API (Step 8)", () => {
     const pubRes = await request(app).get("/api/settings");
     assert.equal(pubRes.status, 200);
     assert.equal(pubRes.body.data.settings.announcements.length, 1);
+    assert.equal(pubRes.body.data.settings.announcements[0].title, "Sunday Battery Camp");
+  });
+
+  it("saves and exposes extraPhones, instagram, and mapsUrl and rejects invalid values", async () => {
+    const app = createApp({ authRateLimitOptions: { max: 100 } });
+    const { token: adminToken } = await createAndLoginUser(app, {
+      email: "admin-brand@example.com",
+      role: "admin",
+    });
+
+    const basePayload = {
+      centerName: "ElectroFix EV Care",
+      address: {
+        line1: "Plot No 4, Vijay Singh Pathik Nagar, Jan Path",
+        line2: "Vikas Nagar, Pratik Nagar, Jhotwara",
+        city: "Jaipur",
+        state: "Rajasthan",
+        postalCode: "302012",
+      },
+      phone: "9529948612",
+      extraPhones: ["7300072777", "6375920306"],
+      instagram: "https://www.instagram.com/electrofix_ev_care",
+      mapsUrl: "https://maps.google.com/?q=Jaipur",
+      operatingHours: { days: "Monday-Saturday", open: "09:00", close: "19:00" },
+      slotCapacity: 2,
+      banners: [],
+      announcements: [],
+      gstPercent: 18,
+      defaultLaborCharge: 15000,
+      serviceDepositAmount: 0,
+    };
+
+    const putRes = await request(app)
+      .put("/api/admin/settings")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send(basePayload);
+
+    assert.equal(putRes.status, 200);
+    assert.deepEqual(putRes.body.data.settings.extraPhones, ["7300072777", "6375920306"]);
     assert.equal(
-      pubRes.body.data.settings.announcements[0].title,
-      "Sunday Battery Camp"
+      putRes.body.data.settings.instagram,
+      "https://www.instagram.com/electrofix_ev_care"
     );
+    assert.equal(putRes.body.data.settings.mapsUrl, "https://maps.google.com/?q=Jaipur");
+
+    const pubRes = await request(app).get("/api/settings");
+    assert.equal(pubRes.status, 200);
+    assert.deepEqual(pubRes.body.data.settings.extraPhones, ["7300072777", "6375920306"]);
+    assert.equal(
+      pubRes.body.data.settings.instagram,
+      "https://www.instagram.com/electrofix_ev_care"
+    );
+    assert.equal(pubRes.body.data.settings.mapsUrl, "https://maps.google.com/?q=Jaipur");
+
+    const badPhoneRes = await request(app)
+      .put("/api/admin/settings")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ ...basePayload, extraPhones: ["12345"] });
+    assert.equal(badPhoneRes.status, 400);
+
+    const badIgRes = await request(app)
+      .put("/api/admin/settings")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ ...basePayload, instagram: "not-a-url" });
+    assert.equal(badIgRes.status, 400);
+
+    const badMapsRes = await request(app)
+      .put("/api/admin/settings")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ ...basePayload, mapsUrl: "javascript:alert(1)" });
+    assert.equal(badMapsRes.status, 400);
   });
 });
