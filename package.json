@@ -10,6 +10,7 @@
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
     "seed": "node src/seed.js",
+    "seed:prod": "node src/seedProd.js",
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
