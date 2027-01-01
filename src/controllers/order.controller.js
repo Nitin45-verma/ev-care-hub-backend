@@ -6,7 +6,7 @@ import { sendSuccess } from "../utils/apiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 
 const APPOINTMENT_SUMMARY_FIELDS =
-  "vehicleType model serviceType date timeSlot bayNumber status notes";
+  "generation vehicleType model serviceType date timeSlot bayNumber status notes";
 
 function formatOrder(doc) {
   const plain = typeof doc?.toObject === "function" ? doc.toObject() : { ...doc };

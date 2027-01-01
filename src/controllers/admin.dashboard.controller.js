@@ -58,7 +58,7 @@ export const getAdminDashboard = asyncHandler(async (_req, res) => {
         },
       })
         .select(
-          "title slug sku category vehicleType quantity reservedQty lowStockThreshold price"
+          "title slug sku category compatibility vehicleType quantity reservedQty lowStockThreshold price"
         )
         .sort({ quantity: 1, title: 1 })
         .lean(),
@@ -70,7 +70,7 @@ export const getAdminDashboard = asyncHandler(async (_req, res) => {
         .populate("userId", "name email phone")
         .populate(
           "appointmentId",
-          "date timeSlot status bayNumber vehicleType model serviceType"
+          "date timeSlot status bayNumber generation vehicleType model serviceType"
         )
         .lean(),
     ]);

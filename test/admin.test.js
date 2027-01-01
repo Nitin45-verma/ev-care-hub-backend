@@ -288,8 +288,8 @@ describe("Admin & Settings API (Step 8)", () => {
       .post("/api/appointments")
       .set("Authorization", `Bearer ${custToken}`)
       .send({
-        vehicleType: "OLA_S1",
-        model: "Ola S1 Pro",
+        generation: "GEN2",
+        model: "S1_PRO",
         serviceType: "ROUTINE",
         date: date1,
         timeSlot: "10:00-11:00",
@@ -302,8 +302,8 @@ describe("Admin & Settings API (Step 8)", () => {
       .post("/api/appointments")
       .set("Authorization", `Bearer ${custToken}`)
       .send({
-        vehicleType: "OLA_S1",
-        model: "Ola S1 Air",
+        generation: "GEN2",
+        model: "S1_PRO",
         serviceType: "DIAGNOSTIC",
         date: date2,
         timeSlot: "11:00-12:00",
@@ -358,8 +358,8 @@ describe("Admin & Settings API (Step 8)", () => {
       .post("/api/appointments")
       .set("Authorization", `Bearer ${custToken}`)
       .send({
-        vehicleType: "OLA_S1",
-        model: "Ola S1 Air",
+        generation: "GEN2",
+        model: "S1_PRO",
         serviceType: "REPAIR",
         date: date2,
         timeSlot: "14:00-15:00",
@@ -426,7 +426,7 @@ describe("Admin & Settings API (Step 8)", () => {
       slug: "brake-pad-admin-test",
       sku: "EV-BRK-ADM-1",
       category: "BRAKE",
-      vehicleType: "OLA_S1",
+      compatibility: ["GEN1_S1_PRO"],
       description: "Brake pad",
       price: 100000,
       discountType: "NONE",
@@ -464,8 +464,8 @@ describe("Admin & Settings API (Step 8)", () => {
         ],
         deliveryMethod: "CENTER",
         appointment: {
-          vehicleType: "OLA_S1",
-          model: "Ola S1 Pro",
+          generation: "GEN2",
+          model: "S1_PRO",
           serviceType: "INSTALLATION",
           date: futureDateKolkata(0),
           timeSlot: "17:00-18:00",
@@ -489,8 +489,8 @@ describe("Admin & Settings API (Step 8)", () => {
           ],
           deliveryMethod: "CENTER",
           appointment: {
-            vehicleType: "OLA_S1",
-            model: "Ola S1 Pro",
+            generation: "GEN2",
+            model: "S1_PRO",
             serviceType: "INSTALLATION",
             date: futureDateKolkata(2),
             timeSlot: "11:00-12:00",
@@ -639,7 +639,7 @@ describe("Admin & Settings API (Step 8)", () => {
       slug: "low-stock-charger",
       sku: "EV-LOW-1",
       category: "CHARGER",
-      vehicleType: "UNIVERSAL",
+      compatibility: ["UNIVERSAL"],
       description: "Charger",
       price: 200000,
       discountType: "NONE",
@@ -657,7 +657,7 @@ describe("Admin & Settings API (Step 8)", () => {
       slug: "healthy-stock-tyre",
       sku: "EV-OK-1",
       category: "TYRE",
-      vehicleType: "OLA_S1",
+      compatibility: ["GEN1_S1_PRO"],
       description: "Tyre",
       price: 150000,
       discountType: "NONE",
@@ -672,8 +672,8 @@ describe("Admin & Settings API (Step 8)", () => {
 
     const todayAppt = await Appointment.create({
       userId: custId,
-      vehicleType: "OLA_S1",
-      model: "Ola S1 Pro",
+      generation: "GEN2",
+      model: "S1_PRO",
       serviceType: "INSTALLATION",
       date: today,
       timeSlot: "11:00-12:00",
@@ -682,7 +682,7 @@ describe("Admin & Settings API (Step 8)", () => {
 
     await Appointment.create({
       userId: custId,
-      vehicleType: "EV_RICKSHAW",
+      compatibility: ["GEN1_S1"],
       model: "TreO",
       serviceType: "ROUTINE",
       date: futureDateKolkata(2),
@@ -780,7 +780,7 @@ describe("Admin & Settings API (Step 8)", () => {
       slug: "hidden-controller",
       sku: "EC-CTL-099",
       category: "CONTROLLER",
-      vehicleType: "OLA_S1",
+      compatibility: ["GEN1_S1_PRO"],
       description: "Inactive part",
       price: 199900,
       discountType: "NONE",
@@ -829,7 +829,7 @@ describe("Admin & Settings API (Step 8)", () => {
       slug: "battery-pack-multi-refund",
       sku: "EV-BAT-MR-1",
       category: "BATTERY",
-      vehicleType: "OLA_S1",
+      compatibility: ["GEN1_S1_PRO"],
       description: "Battery pack",
       price: 100000,
       discountType: "NONE",

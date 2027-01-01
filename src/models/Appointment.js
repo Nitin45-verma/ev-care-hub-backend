@@ -4,6 +4,8 @@ import {
   LEGACY_APPOINTMENT_VEHICLE_TYPES,
   SERVICE_TYPES,
   TIME_SLOTS,
+  VEHICLE_GENERATIONS,
+  isValidGenerationModel,
 } from "./constants.js";
 import { isIsoDate, isNonNegativeInteger } from "./validators.js";
 
@@ -12,7 +14,9 @@ const { Schema } = mongoose;
 const appointmentSchema = new Schema(
   {
     userId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
-    vehicleType: { type: String, enum: LEGACY_APPOINTMENT_VEHICLE_TYPES, required: true },
+    // Legacy field kept optional so older records remain readable.
+    vehicleType: { type: String, enum: LEGACY_APPOINTMENT_VEHICLE_TYPES, required: false },
+    generation: { type: String, enum: VEHICLE_GENERATIONS, required: false },
     model: { type: String, required: true, trim: true, maxlength: 80 },
     serviceType: { type: String, enum: SERVICE_TYPES, required: true },
     date: {
@@ -49,6 +53,7 @@ const appointmentSchema = new Schema(
 
 appointmentSchema.index({ date: 1, timeSlot: 1 });
 appointmentSchema.index({ status: 1, date: 1 });
+appointmentSchema.index({ generation: 1, model: 1 });
 appointmentSchema.index(
   { date: 1, timeSlot: 1, bayNumber: 1 },
   {
@@ -59,6 +64,17 @@ appointmentSchema.index(
     },
   }
 );
+
+appointmentSchema.pre("validate", function validateGenerationModel() {
+  if (this.generation) {
+    if (!isValidGenerationModel(this.generation, this.model)) {
+      this.invalidate(
+        "model",
+        `Model ${this.model} is not valid for generation ${this.generation}`
+      );
+    }
+  }
+});
 
 export const Appointment =
   mongoose.models.Appointment || mongoose.model("Appointment", appointmentSchema);

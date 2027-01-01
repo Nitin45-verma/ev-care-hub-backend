@@ -1,11 +1,17 @@
 import { z } from "zod";
 import {
-  APPOINTMENT_VEHICLE_TYPES,
   DELIVERY_METHODS,
   FULFILLMENT_TYPES,
+  GENERATION_MODELS,
   SERVICE_TYPES,
   TIME_SLOTS,
+  VEHICLE_GENERATIONS,
+  isValidGenerationModel,
 } from "../models/constants.js";
+
+const ALL_MODEL_KEYS = Object.freeze([
+  ...new Set(Object.values(GENERATION_MODELS).flat()),
+]);
 import {
   isIndianMobile,
   isIndianPostalCode,
@@ -39,17 +45,27 @@ const shippingAddressSchema = z.object({
     .refine(isIndianPostalCode, "postalCode must be a 6-digit PIN code"),
 });
 
-const appointmentInputSchema = z.object({
-  vehicleType: z.enum(APPOINTMENT_VEHICLE_TYPES),
-  model: z.string().trim().min(1).max(80),
-  serviceType: z.enum(SERVICE_TYPES),
-  date: z
-    .string()
-    .trim()
-    .refine(isIsoDate, "date must be a real calendar date in YYYY-MM-DD form"),
-  timeSlot: z.enum(TIME_SLOTS),
-  notes: z.string().trim().max(1000).optional().default(""),
-});
+const appointmentInputSchema = z
+  .object({
+    generation: z.enum(VEHICLE_GENERATIONS),
+    model: z.enum(ALL_MODEL_KEYS),
+    serviceType: z.enum(SERVICE_TYPES),
+    date: z
+      .string()
+      .trim()
+      .refine(isIsoDate, "date must be a real calendar date in YYYY-MM-DD form"),
+    timeSlot: z.enum(TIME_SLOTS),
+    notes: z.string().trim().max(1000).optional().default(""),
+  })
+  .superRefine((data, ctx) => {
+    if (!isValidGenerationModel(data.generation, data.model)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["model"],
+        message: `Model ${data.model} is not valid for generation ${data.generation}`,
+      });
+    }
+  });
 
 export const checkoutSchema = z
   .object({

@@ -1,8 +1,10 @@
 import mongoose from "mongoose";
 import {
+  COMPATIBILITY_VALUES,
   DISCOUNT_TYPES,
   LEGACY_VEHICLE_TYPES,
   PART_CATEGORIES,
+  UNIVERSAL_COMPATIBILITY,
 } from "./constants.js";
 import { isNonNegativeInteger, paisePath } from "./validators.js";
 
@@ -38,7 +40,12 @@ const partSchema = new Schema(
       match: [/^[A-Z0-9]+(?:-[A-Z0-9]+)*$/, "SKU must be uppercase letters, numbers, and hyphens"],
     },
     category: { type: String, enum: PART_CATEGORIES, required: true },
-    vehicleType: { type: String, enum: LEGACY_VEHICLE_TYPES, required: true },
+    compatibility: {
+      type: [{ type: String, enum: COMPATIBILITY_VALUES }],
+      default: [],
+    },
+    // Legacy field kept optional so existing OLA_S1 / EV_RICKSHAW parts remain readable without guessing generation.
+    vehicleType: { type: String, enum: LEGACY_VEHICLE_TYPES, required: false },
     description: { type: String, required: true, trim: true, maxlength: 2000 },
     price: paisePath({ required: true }),
     discountType: { type: String, enum: DISCOUNT_TYPES, required: true, default: "NONE" },
@@ -87,9 +94,31 @@ const partSchema = new Schema(
 );
 
 partSchema.index({ category: 1 });
+partSchema.index({ compatibility: 1 });
 partSchema.index({ vehicleType: 1 });
 
 partSchema.pre("validate", function rejectInvalidPricing() {
+  if (Array.isArray(this.compatibility)) {
+    const unique = [...new Set(this.compatibility)];
+    this.compatibility = unique;
+    if (unique.includes(UNIVERSAL_COMPATIBILITY) && unique.length > 1) {
+      this.invalidate(
+        "compatibility",
+        "UNIVERSAL cannot be combined with other compatibility values"
+      );
+    }
+    if ((this.isNew || this.isModified("compatibility")) && unique.length === 0) {
+      this.invalidate(
+        "compatibility",
+        "At least one compatibility value is required"
+      );
+    }
+  } else if (this.isNew || this.isModified("compatibility")) {
+    this.invalidate(
+      "compatibility",
+      "At least one compatibility value is required"
+    );
+  }
   if (this.reservedQty > this.quantity) {
     this.invalidate("reservedQty", "reservedQty cannot exceed quantity");
   }

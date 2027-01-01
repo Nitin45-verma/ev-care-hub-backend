@@ -157,7 +157,7 @@ describe("Orders & Checkout API", () => {
       slug: "last-brake-pad",
       sku: "EC-BRK-901",
       category: "BRAKE",
-      vehicleType: "OLA_S1",
+      compatibility: ["GEN1_S1_PRO"],
       description: "Only one in stock",
       price: 50000,
       discountType: "NONE",
@@ -211,7 +211,7 @@ describe("Orders & Checkout API", () => {
       slug: "ola-s1-rear-tyre",
       sku: "EC-TYR-902",
       category: "TYRE",
-      vehicleType: "OLA_S1",
+      compatibility: ["GEN1_S1_PRO"],
       description: "Rear tyre",
       price: 200000,
       discountType: "PERCENT",
@@ -278,7 +278,7 @@ describe("Orders & Checkout API", () => {
       slug: "brake-pad",
       sku: "EC-BRK-903",
       category: "BRAKE",
-      vehicleType: "OLA_S1",
+      compatibility: ["GEN1_S1_PRO"],
       description: "Brake pad",
       price: 100000,
       discountType: "NONE",
@@ -295,7 +295,7 @@ describe("Orders & Checkout API", () => {
       slug: "headlamp",
       sku: "EC-ELC-904",
       category: "ELECTRICAL",
-      vehicleType: "OLA_S1",
+      compatibility: ["GEN1_S1_PRO"],
       description: "LED headlamp",
       price: 80000,
       discountType: "NONE",
@@ -327,8 +327,8 @@ describe("Orders & Checkout API", () => {
         ],
         deliveryMethod: "CENTER",
         appointment: {
-          vehicleType: "OLA_S1",
-          model: "S1 Pro",
+          generation: "GEN2",
+          model: "S1_PRO",
           serviceType: "INSTALLATION",
           date: targetDate,
           timeSlot: "10:00-11:00",
@@ -364,8 +364,8 @@ describe("Orders & Checkout API", () => {
         ],
         deliveryMethod: "CENTER",
         appointment: {
-          vehicleType: "OLA_S1",
-          model: "S1 Pro",
+          generation: "GEN2",
+          model: "S1_PRO",
           serviceType: "INSTALLATION",
           date: targetDate,
           timeSlot: "10:00-11:00",
@@ -384,8 +384,8 @@ describe("Orders & Checkout API", () => {
       .send({
         items: [],
         appointment: {
-          vehicleType: "OLA_S1",
-          model: "Ola S1 Pro",
+          generation: "GEN2",
+          model: "S1_PRO",
           serviceType: "DIAGNOSTIC",
           date: targetDate,
           timeSlot: "11:00-12:00",
@@ -422,7 +422,7 @@ describe("Orders & Checkout API", () => {
       slug: "controller",
       sku: "EC-CTL-905",
       category: "CONTROLLER",
-      vehicleType: "OLA_S1",
+      compatibility: ["GEN1_S1_PRO"],
       description: "Motor controller",
       price: 300000,
       discountType: "NONE",
@@ -447,8 +447,8 @@ describe("Orders & Checkout API", () => {
         ],
         deliveryMethod: "CENTER",
         appointment: {
-          vehicleType: "OLA_S1",
-          model: "S1 Air",
+          generation: "GEN2",
+          model: "S1_PRO",
           serviceType: "INSTALLATION",
           date: targetDate,
           timeSlot: "14:00-15:00",
@@ -498,7 +498,7 @@ describe("Orders & Checkout API", () => {
       slug: "rear-brake-shoe",
       sku: "EC-BRK-991",
       category: "BRAKE",
-      vehicleType: "UNIVERSAL",
+      compatibility: ["UNIVERSAL"],
       description: "Brake shoe",
       price: 50000,
       discountType: "NONE",
@@ -523,8 +523,8 @@ describe("Orders & Checkout API", () => {
         ],
         deliveryMethod: "CENTER",
         appointment: {
-          vehicleType: "OLA_S1",
-          model: "Ola S1 X",
+          generation: "GEN2",
+          model: "S1_PRO",
           serviceType: "INSTALLATION",
           date: targetDate,
           timeSlot: "10:00-11:00",
@@ -572,7 +572,8 @@ describe("Orders & Checkout API", () => {
     assert.equal(ownerRes.body.data.order.id, orderId);
     assert.equal(ownerRes.body.data.order.appointment.date, targetDate);
     assert.equal(ownerRes.body.data.order.appointment.timeSlot, "10:00-11:00");
-    assert.equal(ownerRes.body.data.order.appointment.model, "Ola S1 X");
+    assert.equal(ownerRes.body.data.order.appointment.generation, "GEN2");
+    assert.equal(ownerRes.body.data.order.appointment.model, "S1_PRO");
 
     const ownerListRes = await request(app)
       .get("/api/orders/my")

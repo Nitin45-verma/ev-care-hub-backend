@@ -74,9 +74,16 @@ export function formatPartResponse(part, { gstPercent = 18 } = {}) {
 
   const pricing = computePartPricing(plain, { gstPercent, includeLabor: false });
 
+  const compatibility = Array.isArray(plain.compatibility)
+    ? plain.compatibility
+    : [];
+  const needsCompatibility = compatibility.length === 0;
+
   return {
     ...plain,
     id: plain._id ? plain._id.toString() : plain.id,
+    compatibility,
+    needsCompatibility,
     finalPrice: pricing.finalPrice,
     discountAmount: pricing.discountAmount,
     gstPercent: pricing.gstPercent,

@@ -1,14 +1,20 @@
 import { z } from "zod";
 import {
   APPOINTMENT_STATUSES,
-  APPOINTMENT_VEHICLE_TYPES,
   DELIVERY_METHODS,
   FULFILLMENT_TYPES,
+  GENERATION_MODELS,
   ORDER_STATUSES,
   PAYMENT_STATUSES,
   SERVICE_TYPES,
   TIME_SLOTS,
+  VEHICLE_GENERATIONS,
+  isValidGenerationModel,
 } from "../models/constants.js";
+
+const ALL_MODEL_KEYS = Object.freeze([
+  ...new Set(Object.values(GENERATION_MODELS).flat()),
+]);
 import {
   isHHMM,
   isIndianMobile,
@@ -27,13 +33,28 @@ const paginationQuery = {
   limit: z.coerce.number().int().min(1).max(100).default(20),
 };
 
-export const adminAppointmentsQuerySchema = z.object({
-  status: z.enum(APPOINTMENT_STATUSES).optional(),
-  date: dateSchema.optional(),
-  vehicleType: z.enum(APPOINTMENT_VEHICLE_TYPES).optional(),
-  serviceType: z.enum(SERVICE_TYPES).optional(),
-  ...paginationQuery,
-});
+export const adminAppointmentsQuerySchema = z
+  .object({
+    status: z.enum(APPOINTMENT_STATUSES).optional(),
+    date: dateSchema.optional(),
+    generation: z.enum(VEHICLE_GENERATIONS).optional(),
+    model: z.enum(ALL_MODEL_KEYS).optional(),
+    serviceType: z.enum(SERVICE_TYPES).optional(),
+    ...paginationQuery,
+  })
+  .superRefine((data, ctx) => {
+    if (
+      data.generation &&
+      data.model &&
+      !isValidGenerationModel(data.generation, data.model)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["model"],
+        message: `Model ${data.model} is not valid for generation ${data.generation}`,
+      });
+    }
+  });
 
 export const updateAdminAppointmentSchema = z
   .object({

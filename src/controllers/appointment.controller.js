@@ -18,7 +18,7 @@ function formatAppointment(doc) {
 }
 
 export const createAppointment = asyncHandler(async (req, res) => {
-  const { vehicleType, model, serviceType, date, timeSlot, notes } = req.body;
+  const { generation, model, serviceType, date, timeSlot, notes } = req.body;
 
   await reserveSlot(date, timeSlot);
 
@@ -26,7 +26,7 @@ export const createAppointment = asyncHandler(async (req, res) => {
   try {
     appointment = await Appointment.create({
       userId: req.user.id,
-      vehicleType,
+      generation,
       model,
       serviceType,
       date,

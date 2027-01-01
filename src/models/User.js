@@ -1,5 +1,9 @@
 import mongoose from "mongoose";
-import { LEGACY_APPOINTMENT_VEHICLE_TYPES, ROLES } from "./constants.js";
+import {
+  LEGACY_APPOINTMENT_VEHICLE_TYPES,
+  ROLES,
+  VEHICLE_GENERATIONS,
+} from "./constants.js";
 import { isIndianMobile } from "./validators.js";
 
 const { Schema } = mongoose;
@@ -9,7 +13,12 @@ const vehicleSchema = new Schema(
     vehicleType: {
       type: String,
       enum: LEGACY_APPOINTMENT_VEHICLE_TYPES,
-      required: true,
+      required: false,
+    },
+    generation: {
+      type: String,
+      enum: VEHICLE_GENERATIONS,
+      required: false,
     },
     model: { type: String, required: true, trim: true, maxlength: 80 },
   },

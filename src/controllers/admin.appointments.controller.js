@@ -25,13 +25,14 @@ function formatAppointment(doc) {
 }
 
 export const listAdminAppointments = asyncHandler(async (req, res) => {
-  const { status, date, vehicleType, serviceType, page, limit } =
+  const { status, date, generation, model, serviceType, page, limit } =
     req.validated.query;
 
   const filter = {};
   if (status) filter.status = status;
   if (date) filter.date = date;
-  if (vehicleType) filter.vehicleType = vehicleType;
+  if (generation) filter.generation = generation;
+  if (model) filter.model = model;
   if (serviceType) filter.serviceType = serviceType;
 
   const skip = (page - 1) * limit;

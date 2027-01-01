@@ -74,7 +74,7 @@ describe("Parts & Image Upload API", () => {
         slug: "ola-s1-front-brake-pad",
         sku: "EC-BRK-101",
         category: "BRAKE",
-        vehicleType: "OLA_S1",
+        compatibility: ["GEN1_S1", "GEN1_S1_PRO"],
         description: "Front brake pad for Ola S1",
         price: 100000,
         discountType: "PERCENT",
@@ -90,7 +90,7 @@ describe("Parts & Image Upload API", () => {
         slug: "ola-s1-rear-brake-shoe",
         sku: "EC-BRK-102",
         category: "BRAKE",
-        vehicleType: "OLA_S1",
+        compatibility: ["GEN1_S1_PRO", "GEN2_S1_PRO"],
         description: "Rear brake shoe for Ola S1",
         price: 50000,
         discountType: "FLAT",
@@ -106,7 +106,7 @@ describe("Parts & Image Upload API", () => {
         slug: "scooter-brake-drum",
         sku: "EC-BRK-103",
         category: "BRAKE",
-        vehicleType: "UNIVERSAL",
+        compatibility: ["UNIVERSAL"],
         description: "Brake drum for EV Scooter",
         price: 80000,
         discountType: "NONE",
@@ -115,14 +115,14 @@ describe("Parts & Image Upload API", () => {
         reservedQty: 0,
         lowStockThreshold: 3,
         laborCharge: 12000,
-        isActive: false,
+        isActive: true,
       },
       {
         title: "Ola S1 Inactive Brake",
         slug: "ola-s1-inactive-brake",
         sku: "EC-BRK-104",
         category: "BRAKE",
-        vehicleType: "OLA_S1",
+        compatibility: ["GEN2_S1_X"],
         description: "Discontinued brake part",
         price: 30000,
         discountType: "NONE",
@@ -136,13 +136,14 @@ describe("Parts & Image Upload API", () => {
     ]);
 
     const res = await request(app).get(
-      "/api/parts?search=brake&category=BRAKE&vehicleType=OLA_S1&sort=price_asc&page=1&limit=1"
+      "/api/parts?search=brake&category=BRAKE&generation=GEN1&model=S1_PRO&sort=price_asc&page=1&limit=2"
     );
 
     assert.equal(res.status, 200);
-    assert.equal(res.body.data.pagination.total, 2);
+    // Matches GEN1_S1_PRO parts (2) + UNIVERSAL part (1) = 3 total
+    assert.equal(res.body.data.pagination.total, 3);
     assert.equal(res.body.data.pagination.totalPages, 2);
-    assert.equal(res.body.data.items.length, 1);
+    assert.equal(res.body.data.items.length, 2);
 
     const first = res.body.data.items[0];
     assert.equal(first.sku, "EC-BRK-102");
@@ -151,14 +152,30 @@ describe("Parts & Image Upload API", () => {
     assert.equal(first.isLowStock, false);
 
     const page2 = await request(app).get(
-      "/api/parts?search=brake&category=BRAKE&vehicleType=OLA_S1&sort=price_asc&page=2&limit=1"
+      "/api/parts?search=brake&category=BRAKE&generation=GEN1&model=S1_PRO&sort=price_asc&page=2&limit=2"
     );
     assert.equal(page2.status, 200);
-    const second = page2.body.data.items[0];
-    assert.equal(second.sku, "EC-BRK-101");
-    assert.equal(second.finalPrice, 90000);
-    assert.equal(second.availableStock, 4);
-    assert.equal(second.isLowStock, true);
+    const last = page2.body.data.items[0];
+    assert.equal(last.sku, "EC-BRK-101");
+    assert.equal(last.finalPrice, 90000);
+    assert.equal(last.availableStock, 4);
+    assert.equal(last.isLowStock, true);
+
+    // Gen 2 S1 Pro must only match EC-BRK-102 + UNIVERSAL (not EC-BRK-101 which is Gen 1 only)
+    const gen2Res = await request(app).get(
+      "/api/parts?search=brake&category=BRAKE&generation=GEN2&model=S1_PRO"
+    );
+    assert.equal(gen2Res.status, 200);
+    assert.deepEqual(
+      gen2Res.body.data.items.map((p) => p.sku).sort(),
+      ["EC-BRK-102", "EC-BRK-103"]
+    );
+
+    // Invalid generation + model pair is rejected
+    const invalidFilterRes = await request(app).get(
+      "/api/parts?generation=GEN1&model=S1_X"
+    );
+    assert.equal(invalidFilterRes.status, 400);
 
     const slugRes = await request(app).get("/api/parts/ola-s1-front-brake-pad");
     assert.equal(slugRes.status, 200);
@@ -190,11 +207,55 @@ describe("Parts & Image Upload API", () => {
         title: "Test Part",
         sku: "EC-TST-001",
         category: "TYRE",
-        vehicleType: "OLA_S1",
+        compatibility: ["GEN1_S1_PRO"],
         description: "Test tyre",
         price: 100000,
       });
     assert.equal(forbiddenRes.status, 403);
+
+    // Rejects UNIVERSAL combined with other compatibility values
+    const badCompatRes = await request(app)
+      .post("/api/admin/parts")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({
+        title: "Invalid Universal Combo",
+        sku: "EC-TYR-BAD",
+        category: "TYRE",
+        compatibility: ["UNIVERSAL", "GEN1_S1"],
+        description: "Should fail validation",
+        price: 100000,
+      });
+    assert.equal(badCompatRes.status, 400);
+
+    // Legacy OLA_S1 part with empty compatibility stays readable and flagged
+    await Part.collection.insertOne({
+      title: "Legacy Brake Pad",
+      slug: "legacy-brake-pad",
+      sku: "EC-LEG-001",
+      category: "BRAKE",
+      vehicleType: "OLA_S1",
+      description: "Old part before compatibility migration",
+      price: 50000,
+      discountType: "NONE",
+      discountValue: 0,
+      quantity: 5,
+      reservedQty: 0,
+      lowStockThreshold: 2,
+      laborCharge: 0,
+      isReplacementAvailable: true,
+      images: [],
+      isActive: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    const needsCompatRes = await request(app)
+      .get("/api/admin/parts?needsCompatibility=true")
+      .set("Authorization", `Bearer ${adminToken}`);
+    assert.equal(needsCompatRes.status, 200);
+    assert.equal(needsCompatRes.body.data.items.length, 1);
+    assert.equal(needsCompatRes.body.data.items[0].sku, "EC-LEG-001");
+    assert.equal(needsCompatRes.body.data.items[0].needsCompatibility, true);
 
     const createRes = await request(app)
       .post("/api/admin/parts")
@@ -203,7 +264,7 @@ describe("Parts & Image Upload API", () => {
         title: "Ola S1 Rear Tyre Pro",
         sku: "EC-TYR-201",
         category: "TYRE",
-        vehicleType: "OLA_S1",
+        compatibility: ["GEN1_S1_PRO", "GEN2_S1_PRO"],
         description: "Heavy duty rear tyre",
         price: 250000,
         discountType: "FLAT",

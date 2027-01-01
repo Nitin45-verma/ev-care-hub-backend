@@ -1,5 +1,9 @@
 import { HttpError } from "../middlewares/errorHandler.js";
-import { SETTINGS_KEY } from "../models/constants.js";
+import {
+  GENERATION_MODELS,
+  SETTINGS_KEY,
+  UNIVERSAL_COMPATIBILITY,
+} from "../models/constants.js";
 import { Part } from "../models/Part.js";
 import { SiteSettings } from "../models/SiteSettings.js";
 import { formatPartResponse } from "../services/pricingService.js";
@@ -86,8 +90,34 @@ export function buildPartFilter(query, { includeInactive = false } = {}) {
     filter.category = query.category;
   }
 
-  if (query.vehicleType) {
-    filter.vehicleType = query.vehicleType;
+  if (includeInactive && query.needsCompatibility === "true") {
+    filter.$and = [
+      ...(filter.$and || []),
+      {
+        $or: [
+          { compatibility: { $exists: false } },
+          { compatibility: { $size: 0 } },
+        ],
+      },
+    ];
+  } else if (query.compatibility) {
+    if (query.compatibility === UNIVERSAL_COMPATIBILITY) {
+      filter.compatibility = UNIVERSAL_COMPATIBILITY;
+    } else {
+      filter.compatibility = {
+        $in: [query.compatibility, UNIVERSAL_COMPATIBILITY],
+      };
+    }
+  } else if (query.generation && query.model) {
+    filter.compatibility = {
+      $in: [`${query.generation}_${query.model}`, UNIVERSAL_COMPATIBILITY],
+    };
+  } else if (query.generation) {
+    const models = GENERATION_MODELS[query.generation] || [];
+    const keys = models.map((model) => `${query.generation}_${model}`);
+    filter.compatibility = {
+      $in: [...keys, UNIVERSAL_COMPATIBILITY],
+    };
   }
 
   if (query.search) {

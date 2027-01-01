@@ -94,7 +94,7 @@ async function resolveOrCreateAppointment({
   try {
     const created = await Appointment.create({
       userId,
-      vehicleType: appointmentInput.vehicleType,
+      generation: appointmentInput.generation,
       model: appointmentInput.model,
       serviceType: appointmentInput.serviceType,
       date: appointmentInput.date,

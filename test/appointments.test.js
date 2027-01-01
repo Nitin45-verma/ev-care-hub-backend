@@ -163,8 +163,8 @@ describe("Slots & Appointments API", () => {
         .post("/api/appointments")
         .set("Authorization", `Bearer ${token}`)
         .send({
-          vehicleType: "OLA_S1",
-          model: `S1 Pro #${i + 1}`,
+          generation: "GEN2",
+          model: "S1_PRO",
           serviceType: "ROUTINE",
           date: targetDate,
           timeSlot: "10:00-11:00",
@@ -206,8 +206,8 @@ describe("Slots & Appointments API", () => {
       .post("/api/appointments")
       .set("Authorization", `Bearer ${user1Token}`)
       .send({
-        vehicleType: "OLA_S1",
-        model: "Ola S1 Pro",
+        generation: "GEN1",
+        model: "S1_PRO",
         serviceType: "DIAGNOSTIC",
         date: futureDateKolkata(-1),
         timeSlot: "10:00-11:00",
@@ -219,8 +219,8 @@ describe("Slots & Appointments API", () => {
       .post("/api/appointments")
       .set("Authorization", `Bearer ${user1Token}`)
       .send({
-        vehicleType: "OLA_S1",
-        model: "S1 Air",
+        generation: "GEN2",
+        model: "S1_X",
         serviceType: "REPAIR",
         date: targetDate,
         timeSlot: "11:00-12:00",
@@ -277,8 +277,8 @@ describe("Slots & Appointments API", () => {
       .post("/api/appointments")
       .set("Authorization", `Bearer ${userToken}`)
       .send({
-        vehicleType: "OLA_S1",
-        model: "Ola S1 Pro",
+        generation: "GEN3",
+        model: "S1_PRO",
         serviceType: "INSTALLATION",
         date: targetDate,
         timeSlot: "10:00-11:00",

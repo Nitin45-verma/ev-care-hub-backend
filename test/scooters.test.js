@@ -224,7 +224,7 @@ describe("Scooters API & EV_RICKSHAW Scope Removal", () => {
     });
 
     // Public/Admin parts filter rejects EV_RICKSHAW
-    const partsFilterRes = await request(app).get("/api/parts?vehicleType=EV_RICKSHAW");
+    const partsFilterRes = await request(app).get("/api/parts?compatibility=EV_RICKSHAW");
     assert.equal(partsFilterRes.status, 400);
     assert.equal(partsFilterRes.body.error.code, "VALIDATION_ERROR");
 
@@ -236,19 +236,19 @@ describe("Scooters API & EV_RICKSHAW Scope Removal", () => {
         title: "Rickshaw Axle",
         sku: "EC-AXL-999",
         category: "SUSPENSION",
-        vehicleType: "EV_RICKSHAW",
+        compatibility: ["EV_RICKSHAW"],
         description: "Legacy rickshaw axle",
         price: 150000,
       });
     assert.equal(createPartRes.status, 400);
 
-    // Appointment create rejects EV_RICKSHAW
+    // Appointment create rejects invalid generation/model pair
     const createApptRes = await request(app)
       .post("/api/appointments")
       .set("Authorization", `Bearer ${custToken}`)
       .send({
-        vehicleType: "EV_RICKSHAW",
-        model: "TreO",
+        generation: "GEN1",
+        model: "S1_X",
         serviceType: "ROUTINE",
         date: "2027-02-10",
         timeSlot: "10:00-11:00",
