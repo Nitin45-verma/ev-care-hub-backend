@@ -53,6 +53,11 @@ const envSchema = z.object({
   JWT_REFRESH_SECRET: z
     .string()
     .min(16, "JWT_REFRESH_SECRET must be at least 16 characters"),
+  TRUST_PROXY: z
+    .string()
+    .regex(/^\d+$/, "TRUST_PROXY must be a non-negative integer")
+    .transform((value) => Number(value))
+    .refine((value) => value >= 0 && value <= 10, "TRUST_PROXY must be between 0 and 10"),
 });
 
 const parsed = envSchema.safeParse({
@@ -62,6 +67,7 @@ const parsed = envSchema.safeParse({
   MONGODB_URI: process.env.MONGODB_URI.trim(),
   JWT_ACCESS_SECRET: process.env.JWT_ACCESS_SECRET.trim(),
   JWT_REFRESH_SECRET: process.env.JWT_REFRESH_SECRET.trim(),
+  TRUST_PROXY: process.env.TRUST_PROXY?.trim() || "1",
 });
 
 if (!parsed.success) {

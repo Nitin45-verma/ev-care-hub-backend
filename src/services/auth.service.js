@@ -24,8 +24,9 @@ export function timingSafeEqualHex(a, b) {
 
 function cookieSecurityOptions() {
   const isProd = env.NODE_ENV === "production";
+  // Same-origin /api rewrite on Vercel lets us keep SameSite=Lax with Secure in production.
   return {
-    sameSite: isProd ? "none" : "lax",
+    sameSite: "lax",
     secure: isProd,
   };
 }

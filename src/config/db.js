@@ -2,7 +2,9 @@ import mongoose from "mongoose";
 import { env } from "./env.js";
 import dns from 'node:dns';
 
-dns.setServers(['8.8.8.8', '1.1.1.1']);
+if (env.NODE_ENV !== "production") {
+  dns.setServers(["8.8.8.8", "1.1.1.1"]);
+}
 
 function safeDbMessage(error) {
   const message = error instanceof Error ? error.message : "Unknown database error";
