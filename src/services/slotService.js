@@ -7,7 +7,7 @@ import { minutesFromHHMM } from "../models/validators.js";
 const DEFAULT_OPERATING_HOURS = {
   days: "Monday-Saturday",
   open: "09:00",
-  close: "18:00",
+  close: "19:00",
 };
 const DEFAULT_SLOT_CAPACITY = 2;
 

@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import {
   APPOINTMENT_STATUSES,
-  APPOINTMENT_VEHICLE_TYPES,
+  LEGACY_APPOINTMENT_VEHICLE_TYPES,
   SERVICE_TYPES,
   TIME_SLOTS,
 } from "./constants.js";
@@ -12,7 +12,7 @@ const { Schema } = mongoose;
 const appointmentSchema = new Schema(
   {
     userId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
-    vehicleType: { type: String, enum: APPOINTMENT_VEHICLE_TYPES, required: true },
+    vehicleType: { type: String, enum: LEGACY_APPOINTMENT_VEHICLE_TYPES, required: true },
     model: { type: String, required: true, trim: true, maxlength: 80 },
     serviceType: { type: String, enum: SERVICE_TYPES, required: true },
     date: {

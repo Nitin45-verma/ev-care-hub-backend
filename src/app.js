@@ -8,15 +8,21 @@ import { errorHandler, notFound } from "./middlewares/errorHandler.js";
 import adminRoutes from "./routes/admin.routes.js";
 import appointmentRoutes from "./routes/appointment.routes.js";
 import { createAuthRouter } from "./routes/auth.routes.js";
+import { createEnquiryRouter } from "./routes/enquiry.routes.js";
 import healthRoutes from "./routes/health.routes.js";
 import { createOrderRouter } from "./routes/order.routes.js";
 import partRoutes from "./routes/part.routes.js";
 import paymentRoutes from "./routes/payment.routes.js";
+import scooterRoutes from "./routes/scooter.routes.js";
 import settingsRoutes from "./routes/settings.routes.js";
 import slotRoutes from "./routes/slot.routes.js";
 import webhookRoutes from "./routes/webhook.routes.js";
 
-export function createApp({ authRateLimitOptions, checkoutRateLimitOptions } = {}) {
+export function createApp({
+  authRateLimitOptions,
+  checkoutRateLimitOptions,
+  enquiryRateLimitOptions,
+} = {}) {
   const app = express();
 
   app.disable("x-powered-by");
@@ -50,6 +56,8 @@ export function createApp({ authRateLimitOptions, checkoutRateLimitOptions } = {
   app.use("/api", healthRoutes);
   app.use("/api/auth", createAuthRouter({ rateLimitOptions: authRateLimitOptions }));
   app.use("/api/parts", partRoutes);
+  app.use("/api/scooters", scooterRoutes);
+  app.use("/api/enquiries", createEnquiryRouter({ rateLimitOptions: enquiryRateLimitOptions }));
   app.use("/api/settings", settingsRoutes);
   app.use("/api/slots", slotRoutes);
   app.use("/api/appointments", appointmentRoutes);

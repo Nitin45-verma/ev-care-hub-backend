@@ -1,8 +1,28 @@
 export const ROLES = Object.freeze(["customer", "admin"]);
 
-export const VEHICLE_TYPES = Object.freeze(["OLA_S1", "EV_RICKSHAW", "UNIVERSAL"]);
+export const VEHICLE_TYPES = Object.freeze(["OLA_S1", "UNIVERSAL"]);
 
-export const APPOINTMENT_VEHICLE_TYPES = Object.freeze(["OLA_S1", "EV_RICKSHAW"]);
+export const APPOINTMENT_VEHICLE_TYPES = Object.freeze(["OLA_S1"]);
+
+// Kept for Mongoose schema compatibility so legacy EV_RICKSHAW records remain readable/updatable.
+export const LEGACY_VEHICLE_TYPES = Object.freeze(["OLA_S1", "EV_RICKSHAW", "UNIVERSAL"]);
+
+export const LEGACY_APPOINTMENT_VEHICLE_TYPES = Object.freeze(["OLA_S1", "EV_RICKSHAW"]);
+
+export const SCOOTER_AVAILABILITY = Object.freeze([
+  "IN_STOCK",
+  "PRE_ORDER",
+  "OUT_OF_STOCK",
+]);
+
+export const ENQUIRY_TYPES = Object.freeze(["TEST_RIDE", "ENQUIRY"]);
+
+export const ENQUIRY_STATUSES = Object.freeze([
+  "NEW",
+  "CONTACTED",
+  "SCHEDULED",
+  "CLOSED",
+]);
 
 export const PART_CATEGORIES = Object.freeze([
   "BATTERY",
@@ -68,6 +88,7 @@ export const TIME_SLOTS = Object.freeze([
   "15:00-16:00",
   "16:00-17:00",
   "17:00-18:00",
+  "18:00-19:00",
 ]);
 
 export const SETTINGS_KEY = "default";

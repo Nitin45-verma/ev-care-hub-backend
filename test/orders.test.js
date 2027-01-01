@@ -384,8 +384,8 @@ describe("Orders & Checkout API", () => {
       .send({
         items: [],
         appointment: {
-          vehicleType: "EV_RICKSHAW",
-          model: "E-Ride",
+          vehicleType: "OLA_S1",
+          model: "Ola S1 Pro",
           serviceType: "DIAGNOSTIC",
           date: targetDate,
           timeSlot: "11:00-12:00",
@@ -498,7 +498,7 @@ describe("Orders & Checkout API", () => {
       slug: "rear-brake-shoe",
       sku: "EC-BRK-991",
       category: "BRAKE",
-      vehicleType: "EV_RICKSHAW",
+      vehicleType: "UNIVERSAL",
       description: "Brake shoe",
       price: 50000,
       discountType: "NONE",
@@ -523,8 +523,8 @@ describe("Orders & Checkout API", () => {
         ],
         deliveryMethod: "CENTER",
         appointment: {
-          vehicleType: "EV_RICKSHAW",
-          model: "TreO",
+          vehicleType: "OLA_S1",
+          model: "Ola S1 X",
           serviceType: "INSTALLATION",
           date: targetDate,
           timeSlot: "10:00-11:00",
@@ -572,7 +572,7 @@ describe("Orders & Checkout API", () => {
     assert.equal(ownerRes.body.data.order.id, orderId);
     assert.equal(ownerRes.body.data.order.appointment.date, targetDate);
     assert.equal(ownerRes.body.data.order.appointment.timeSlot, "10:00-11:00");
-    assert.equal(ownerRes.body.data.order.appointment.model, "TreO");
+    assert.equal(ownerRes.body.data.order.appointment.model, "Ola S1 X");
 
     const ownerListRes = await request(app)
       .get("/api/orders/my")

@@ -5,8 +5,10 @@ import { connectDb } from "./config/db.js";
 import { SETTINGS_KEY } from "./models/constants.js";
 import {
   Appointment,
+  Enquiry,
   Order,
   Part,
+  Scooter,
   SiteSettings,
   SlotBooking,
   User,
@@ -56,27 +58,12 @@ const SAMPLE_PARTS = [
     isReplacementAvailable: true,
   },
   {
-    title: "EV Rickshaw Traction Battery 48V",
-    slug: "ev-rickshaw-traction-battery-48v",
-    sku: "EC-BAT-003",
-    category: "BATTERY",
-    vehicleType: "EV_RICKSHAW",
-    description: "48V traction battery pack for an EV rickshaw. Installation includes a bay slot.",
-    price: 2850000,
-    discountType: "FLAT",
-    discountValue: 50000,
-    quantity: 4,
-    lowStockThreshold: 5,
-    laborCharge: 50000,
-    isReplacementAvailable: true,
-  },
-  {
     title: "Universal 48V Charger 10A",
     slug: "universal-48v-charger-10a",
     sku: "EC-CHG-004",
     category: "CHARGER",
     vehicleType: "UNIVERSAL",
-    description: "10A charger for 48V Ola and EV rickshaw packs. Sold for home use.",
+    description: "10A charger for 48V EV scooter packs. Sold for home use.",
     price: 349900,
     discountType: "NONE",
     discountValue: 0,
@@ -101,27 +88,12 @@ const SAMPLE_PARTS = [
     isReplacementAvailable: true,
   },
   {
-    title: "EV Rickshaw Hub Motor",
-    slug: "ev-rickshaw-hub-motor",
-    sku: "EC-MTR-006",
-    category: "MOTOR",
-    vehicleType: "EV_RICKSHAW",
-    description: "Hub motor for an EV rickshaw drivetrain.",
-    price: 1250000,
-    discountType: "NONE",
-    discountValue: 0,
-    quantity: 6,
-    lowStockThreshold: 2,
-    laborCharge: 40000,
-    isReplacementAvailable: true,
-  },
-  {
     title: "Universal LED Headlamp",
     slug: "universal-led-headlamp",
     sku: "EC-ELC-007",
     category: "ELECTRICAL",
     vehicleType: "UNIVERSAL",
-    description: "LED headlamp assembly that fits Ola S1 and EV rickshaw lighting looms.",
+    description: "LED headlamp assembly for Ola S1 and universal EV scooter lighting looms.",
     price: 129900,
     discountType: "FLAT",
     discountValue: 10000,
@@ -146,27 +118,12 @@ const SAMPLE_PARTS = [
     isReplacementAvailable: true,
   },
   {
-    title: "EV Rickshaw Side Panel",
-    slug: "ev-rickshaw-side-panel",
-    sku: "EC-BDY-009",
-    category: "BODY",
-    vehicleType: "EV_RICKSHAW",
-    description: "Replacement side body panel for an EV rickshaw.",
-    price: 79900,
-    discountType: "PERCENT",
-    discountValue: 15,
-    quantity: 9,
-    lowStockThreshold: 3,
-    laborCharge: 30000,
-    isReplacementAvailable: true,
-  },
-  {
     title: "Universal Periodic Service Kit",
     slug: "universal-periodic-service-kit",
     sku: "EC-KIT-010",
     category: "SERVICE_KIT",
     vehicleType: "UNIVERSAL",
-    description: "Consumable kit for a periodic service on Ola S1 and EV rickshaw.",
+    description: "Consumable kit for a periodic service on Ola S1 and EV scooters.",
     price: 59900,
     discountType: "NONE",
     discountValue: 0,
@@ -174,6 +131,48 @@ const SAMPLE_PARTS = [
     lowStockThreshold: 8,
     laborCharge: 15000,
     isReplacementAvailable: true,
+  },
+];
+
+const SAMPLE_SCOOTERS = [
+  {
+    name: "Ola S1 Pro",
+    slug: "ola-s1-pro",
+    brand: "Ola Electric",
+    price: 13499900,
+    colours: ["Matte White", "Jet Black", "Stellar Blue", "Amethyst"],
+    rangeKm: 195,
+    topSpeed: 120,
+    chargingHours: 6.5,
+    battery: "4 kWh Li-ion",
+    description: "Flagship electric two-wheeler with 195 km IDC range and fast acceleration.",
+    availability: "IN_STOCK",
+  },
+  {
+    name: "Ola S1 Air",
+    slug: "ola-s1-air",
+    brand: "Ola Electric",
+    price: 10649900,
+    colours: ["Neon", "Coral Glam", "Midnight Blue", "Porcelain White"],
+    rangeKm: 151,
+    topSpeed: 90,
+    chargingHours: 5,
+    battery: "3 kWh Li-ion",
+    description: "Lightweight city electric scooter built for daily commuting.",
+    availability: "IN_STOCK",
+  },
+  {
+    name: "Ola S1 X+",
+    slug: "ola-s1-x-plus",
+    brand: "Ola Electric",
+    price: 9499900,
+    colours: ["Red Velocity", "Vogue", "Liquid Silver"],
+    rangeKm: 151,
+    topSpeed: 90,
+    chargingHours: 5,
+    battery: "3 kWh Li-ion",
+    description: "Practical electric two-wheeler with flat floorboard and spacious boot.",
+    availability: "PRE_ORDER",
   },
 ];
 
@@ -250,6 +249,8 @@ async function seed(admin) {
   await Promise.all([
     User.init(),
     Part.init(),
+    Scooter.init(),
+    Enquiry.init(),
     Appointment.init(),
     SlotBooking.init(),
     Order.init(),
@@ -272,6 +273,27 @@ async function seed(admin) {
     DEFAULT_SETTINGS
   );
 
+  if (!settingsCreated) {
+    await SiteSettings.updateOne(
+      { key: SETTINGS_KEY },
+      {
+        $set: {
+          centerName: DEFAULT_SETTINGS.centerName,
+          address: DEFAULT_SETTINGS.address,
+          phone: DEFAULT_SETTINGS.phone,
+          extraPhones: DEFAULT_SETTINGS.extraPhones,
+          instagram: DEFAULT_SETTINGS.instagram,
+          "operatingHours.close": DEFAULT_SETTINGS.operatingHours.close,
+        },
+      }
+    );
+  }
+
+  const deactivatedRickshawParts = await Part.updateMany(
+    { vehicleType: "EV_RICKSHAW", isActive: true },
+    { $set: { isActive: false } }
+  );
+
   let partsCreated = 0;
   for (const part of SAMPLE_PARTS) {
     const created = await createIfMissing(Part, { sku: part.sku }, {
@@ -283,20 +305,36 @@ async function seed(admin) {
     if (created) partsCreated += 1;
   }
 
-  const [adminCount, settingsCount, partCount] = await Promise.all([
+  let scootersCreated = 0;
+  for (const scooter of SAMPLE_SCOOTERS) {
+    const created = await createIfMissing(Scooter, { slug: scooter.slug }, {
+      ...scooter,
+      images: [],
+      isActive: true,
+    });
+    if (created) scootersCreated += 1;
+  }
+
+  const [adminCount, settingsCount, partCount, scooterCount] = await Promise.all([
     User.countDocuments({ email: admin.ADMIN_EMAIL }),
     SiteSettings.countDocuments({ key: SETTINGS_KEY }),
     Part.countDocuments({ sku: { $in: SAMPLE_PARTS.map((part) => part.sku) } }),
+    Scooter.countDocuments({ slug: { $in: SAMPLE_SCOOTERS.map((s) => s.slug) } }),
   ]);
 
-  if (adminCount !== 1 || settingsCount !== 1 || partCount !== SAMPLE_PARTS.length) {
+  if (
+    adminCount !== 1 ||
+    settingsCount !== 1 ||
+    partCount !== SAMPLE_PARTS.length ||
+    scooterCount !== SAMPLE_SCOOTERS.length
+  ) {
     throw new Error(
-      `Seed counts drifted: admin=${adminCount}, settings=${settingsCount}, parts=${partCount}`
+      `Seed counts drifted: admin=${adminCount}, settings=${settingsCount}, parts=${partCount}, scooters=${scooterCount}`
     );
   }
 
   console.log(
-    `Seed finished. admin ${adminCreated ? "created" : "already present"}, settings ${settingsCreated ? "created" : "already present"}, parts created ${partsCreated}, parts already present ${SAMPLE_PARTS.length - partsCreated}.`
+    `Seed finished. admin ${adminCreated ? "created" : "already present"}, settings ${settingsCreated ? "created" : "updated"}, parts created ${partsCreated}, rickshaw parts deactivated ${deactivatedRickshawParts.modifiedCount}, scooters created ${scootersCreated}.`
   );
 }
 

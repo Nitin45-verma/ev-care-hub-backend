@@ -1,8 +1,8 @@
 import mongoose from "mongoose";
 import {
   DISCOUNT_TYPES,
+  LEGACY_VEHICLE_TYPES,
   PART_CATEGORIES,
-  VEHICLE_TYPES,
 } from "./constants.js";
 import { isNonNegativeInteger, paisePath } from "./validators.js";
 
@@ -38,7 +38,7 @@ const partSchema = new Schema(
       match: [/^[A-Z0-9]+(?:-[A-Z0-9]+)*$/, "SKU must be uppercase letters, numbers, and hyphens"],
     },
     category: { type: String, enum: PART_CATEGORIES, required: true },
-    vehicleType: { type: String, enum: VEHICLE_TYPES, required: true },
+    vehicleType: { type: String, enum: LEGACY_VEHICLE_TYPES, required: true },
     description: { type: String, required: true, trim: true, maxlength: 2000 },
     price: paisePath({ required: true }),
     discountType: { type: String, enum: DISCOUNT_TYPES, required: true, default: "NONE" },

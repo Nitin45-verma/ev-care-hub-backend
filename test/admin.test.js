@@ -302,8 +302,8 @@ describe("Admin & Settings API (Step 8)", () => {
       .post("/api/appointments")
       .set("Authorization", `Bearer ${custToken}`)
       .send({
-        vehicleType: "EV_RICKSHAW",
-        model: "TreO",
+        vehicleType: "OLA_S1",
+        model: "Ola S1 Air",
         serviceType: "DIAGNOSTIC",
         date: date2,
         timeSlot: "11:00-12:00",

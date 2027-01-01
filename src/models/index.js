@@ -1,6 +1,8 @@
 export { Appointment } from "./Appointment.js";
+export { Enquiry } from "./Enquiry.js";
 export { Order } from "./Order.js";
 export { Part } from "./Part.js";
+export { Scooter } from "./Scooter.js";
 export { SiteSettings } from "./SiteSettings.js";
 export { SlotBooking } from "./SlotBooking.js";
 export { User } from "./User.js";

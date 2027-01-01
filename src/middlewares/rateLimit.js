@@ -46,3 +46,26 @@ export function createCheckoutRateLimiter({
     },
   });
 }
+
+/**
+ * Creates a rate-limiting middleware for public enquiry submissions.
+ */
+export function createEnquiryRateLimiter({
+  windowMs = 15 * 60 * 1000,
+  limit = 10,
+} = {}) {
+  return rateLimit({
+    windowMs,
+    limit,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    handler(_req, res) {
+      sendError(
+        res,
+        429,
+        "RATE_LIMITED",
+        "Too many enquiry requests, please try again later"
+      );
+    },
+  });
+}

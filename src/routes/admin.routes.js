@@ -1,5 +1,9 @@
 import { Router } from "express";
 import {
+  listAdminEnquiries,
+  updateAdminEnquiry,
+} from "../controllers/admin.enquiries.controller.js";
+import {
   listAdminAppointments,
   updateAdminAppointment,
 } from "../controllers/admin.appointments.controller.js";
@@ -19,6 +23,13 @@ import {
   uploadAdminImage,
 } from "../controllers/admin.parts.controller.js";
 import {
+  createScooter,
+  getAdminScooterById,
+  listAdminScooters,
+  softDeleteScooter,
+  updateScooter,
+} from "../controllers/admin.scooters.controller.js";
+import {
   getAdminSettings,
   updateAdminSettings,
 } from "../controllers/settings.controller.js";
@@ -36,10 +47,19 @@ import {
   updateSettingsSchema,
 } from "../validators/admin.schemas.js";
 import {
+  adminEnquiriesQuerySchema,
+  updateAdminEnquirySchema,
+} from "../validators/enquiry.schemas.js";
+import {
   adminPartsQuerySchema,
   createPartSchema,
   updatePartSchema,
 } from "../validators/part.schemas.js";
+import {
+  adminScootersQuerySchema,
+  createScooterSchema,
+  updateScooterSchema,
+} from "../validators/scooter.schemas.js";
 
 const router = Router();
 
@@ -56,6 +76,15 @@ router.get("/parts/:id", getAdminPartById);
 router.post("/parts", validate(createPartSchema), createPart);
 router.patch("/parts/:id", validate(updatePartSchema), updatePart);
 router.delete("/parts/:id", softDeletePart);
+
+router.get("/scooters", validate(adminScootersQuerySchema, "query"), listAdminScooters);
+router.get("/scooters/:id", getAdminScooterById);
+router.post("/scooters", validate(createScooterSchema), createScooter);
+router.patch("/scooters/:id", validate(updateScooterSchema), updateScooter);
+router.delete("/scooters/:id", softDeleteScooter);
+
+router.get("/enquiries", validate(adminEnquiriesQuerySchema, "query"), listAdminEnquiries);
+router.patch("/enquiries/:id", validate(updateAdminEnquirySchema), updateAdminEnquiry);
 
 router.post("/upload-image", uploadSingleImage, uploadAdminImage);
 router.delete("/images/:fileId", deleteAdminImage);

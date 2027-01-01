@@ -206,8 +206,8 @@ describe("Slots & Appointments API", () => {
       .post("/api/appointments")
       .set("Authorization", `Bearer ${user1Token}`)
       .send({
-        vehicleType: "EV_RICKSHAW",
-        model: "E-Ride",
+        vehicleType: "OLA_S1",
+        model: "Ola S1 Pro",
         serviceType: "DIAGNOSTIC",
         date: futureDateKolkata(-1),
         timeSlot: "10:00-11:00",

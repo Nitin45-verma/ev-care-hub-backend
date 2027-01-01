@@ -434,7 +434,7 @@ describe("Payments Verify & Razorpay Webhooks API", () => {
       slug: "controller-unit",
       sku: "EV-CTRL-301",
       category: "CONTROLLER",
-      vehicleType: "EV_RICKSHAW",
+      vehicleType: "OLA_S1",
       description: "48V controller",
       price: 250000,
       discountType: "NONE",
@@ -506,11 +506,11 @@ describe("Payments Verify & Razorpay Webhooks API", () => {
     const token = await createAndLoginCustomer(app, "late-ok@example.com");
 
     const part = await Part.create({
-      title: "Rickshaw Tyre",
-      slug: "rickshaw-tyre",
+      title: "Scooter Tyre",
+      slug: "scooter-tyre",
       sku: "EV-TYRE-401",
       category: "TYRE",
-      vehicleType: "EV_RICKSHAW",
+      vehicleType: "OLA_S1",
       description: "Rear tyre",
       price: 120000,
       discountType: "NONE",
@@ -536,8 +536,8 @@ describe("Payments Verify & Razorpay Webhooks API", () => {
         ],
         deliveryMethod: "CENTER",
         appointment: {
-          vehicleType: "EV_RICKSHAW",
-          model: "TreO",
+          vehicleType: "OLA_S1",
+          model: "Ola S1 Pro",
           serviceType: "INSTALLATION",
           date,
           timeSlot: "11:00-12:00",
